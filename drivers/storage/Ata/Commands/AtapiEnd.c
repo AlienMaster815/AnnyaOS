@@ -50,10 +50,10 @@ _AtaCoreAtapiEndpointEndCapacity10(
     if(Status == STATUS_SUCCESS){
         memcpy(CapacityData, LouKeDmaTransferGetOffsetVa(CommandPacket->TransferData, 0, 0), 8);
         if(pLastLba){
-            *pLastLba = ((UINT32)CapacityData[4] << 24) | ((UINT32)CapacityData[5] << 16) | ((UINT32)CapacityData[6] << 8) | (UINT32)CapacityData[7];
+            *pLastLba = ((UINT32)CapacityData[0] << 24) | ((UINT32)CapacityData[1] << 16) | ((UINT32)CapacityData[2] << 8) | (UINT32)CapacityData[3];    
         }
         if(pSectorSize){
-            *pSectorSize = ((UINT32)CapacityData[0] << 24) | ((UINT32)CapacityData[1] << 16) | ((UINT32)CapacityData[2] << 8) | (UINT32)CapacityData[3];    
+            *pSectorSize = ((UINT32)CapacityData[4] << 24) | ((UINT32)CapacityData[5] << 16) | ((UINT32)CapacityData[6] << 8) | (UINT32)CapacityData[7];
         }
     }
     LouKeDestroyDmaTransfer(CommandPacket->TransferData);
