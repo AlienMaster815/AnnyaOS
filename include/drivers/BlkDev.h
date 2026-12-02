@@ -99,6 +99,7 @@ DRIVER_IMPORT PListHeader BlkDevGetBlockDevices();
 DRIVER_IMPORT void BlkDevPutBlockDevices();
 
 DRIVER_IMPORT SIZE BlkdevApiGetBlockSize(PBLOCK_DEVICE_OBJECT BlockDevice);
+DRIVER_IMPORT SIZE BlkdevApiGetBlockCount(PBLOCK_DEVICE_OBJECT BlockDevice);
 
 DRIVER_IMPORT LOUSTATUS BlkDevApiAcquireDeviceReference(PBLOCK_DEVICE_OBJECT BlockDevice);
 DRIVER_IMPORT void BlkDevApiReleaseDeviceReference(PBLOCK_DEVICE_OBJECT BlockDevice);

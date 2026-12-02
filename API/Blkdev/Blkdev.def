@@ -5,6 +5,7 @@ EXPORTS
     BlkDevGetBlockDevices
     BlkDevPutBlockDevices
     BlkdevApiGetBlockSize
+    BlkdevApiGetBlockCount
     BlkDevApiAcquireDeviceReference
     BlkDevApiReleaseDeviceReference
     BlkDevApiOpenBlockSegment

@@ -390,72 +390,132 @@ LOUSTATUS Iso9660FileSystemSeek(string FilePath, PLOUSINE_KERNEL_MOUNTED_FILESYS
 LOUAPI
 LOUSTATUS
 Iso9660FileSystemGetVid(
-    PLOUSINE_KERNEL_MOUNTED_FILESYSTEM FileSystem, 
-    LOUSTR* OutVsi
+    PLOUSINE_KERNEL_MOUNTED_FILESYSTEM  FileSystem, 
+    LOUSTR*                             OutVid
 ){
-    /*if(!OutVid){
+    if(!OutVid){
         return STATUS_INVALID_PARAMETER;
     }
-    
-    LOUSTATUS Status = STATUS_SUCCESS;
-    uint64_t BufferSize = 2048;
-
-    UINT8* Data = (UINT8*)ReadDrive(
-        FilesystemHandle->PortID,
-        0x10,
-        1,
-        &BufferSize,
-        &Status
-    );
-
-    if(!Data){
-        return STATUS_NO_SUCH_FILE;
+    PBLOCK_DEVICE_OBJECT BlockDevice = FileSystem->BlockDevice;
+    if(!BlockDevice){
+        LouPrint("Iso9660FileSystemGetVid():ERROR No Block Device In Filesystem\n");
+        return STATUS_INVALID_PARAMETER;
     }
-    LOUSTR TmpData = (LOUSTR)(Data + 40);
-    SIZE i = 0; 
-    for(i = 32 ; i > 0; i--){
-        if(TmpData[i - 1] != ' '){
+    LOUSTATUS Status;
+    SIZE DevBlkSize = BlkdevApiGetBlockSize(BlockDevice);
+    SIZE SegmentCount = ROUND_UP64(2048, DevBlkSize) / DevBlkSize;
+    BLOCK_SEGMENT Segment = {
+        .BlockNumber = FileSystem->BlockOffset,
+        .BlockCount = SegmentCount,
+    };
+    PBLKDEV_OPENED_BLOCK_SEGMENT Pvd;
+    Status = BlkDevApiOpenBlockSegment(BlockDevice, &Segment, &Pvd);
+    if(Status != STATUS_SUCCESS){
+        LouPrint("Iso9660FileSystemGetVid():ERROR Unable To Open PVD:BLKDEV%h\n", BlockDevice);
+        return Status;
+    }
+    CHAR Foo;
+    INT i;
+    for(i = 31; i > 0; i--){
+        Status = BlkDevApiReadBlockSegment(Pvd, &Foo, 40 + (i - 1), 1);
+        if((Status != STATUS_SUCCESS) || (Foo != ' ')){
             break;
         }
     }
-    LOUSTR NewString = LouKeMallocArray(CHAR, i + 1, KERNEL_GENERIC_MEMORY);
-    strncpy(NewString, TmpData, i);
-    *OutVid = NewString;*/
 
-    LouPrint("Iso9660FileSystemGetVid()\n");
-    while(1);
+    if(Status != STATUS_SUCCESS){
+        LouPrint("Iso9660FileSystemGetVid():ERROR Unable To Parse VID String:BLKDEV%h\n", BlockDevice);
+        BlkDevApiCloseBlockSegment(Pvd);
+        return Status;
+    }
+    LOUSTR NewString = LouKeMallocArray(CHAR, i + 1, KERNEL_GENERIC_MEMORY);
+    if(!NewString){
+        LouPrint("Iso9660FileSystemGetVid():ERROR Unable To Allocate New VID\n", BlockDevice);
+        BlkDevApiCloseBlockSegment(Pvd);
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+    Status = BlkDevApiReadBlockSegment(Pvd, NewString, 40, i);
+    if(Status != STATUS_SUCCESS){
+        LouPrint("Iso9660FileSystemGetVid():ERROR Unable To Parse VID String:BLKDEV%h\n", BlockDevice);
+        BlkDevApiCloseBlockSegment(Pvd);
+        return Status;
+    }
+        
+    *OutVid = NewString;
     return STATUS_SUCCESS;
 }
 
 LOUAPI
 LOUSTATUS Iso9660FileSystemScan(PBLOCK_DEVICE_OBJECT BlockDevice, PLOUSINE_KERNEL_MOUNTED_FILESYSTEM* OutFilesystem){
-    /*VolumeDescriptor PVD = ReadVolumeDescriptor(PortID);
-    //Create A File System Structure
-    if((PVD.Type == ISO_PrimaryVolumeDescriptor) && (strncmp(PVD.Identifier, "CD001", 5) == 0) && (PVD.Version == 0x01)){
-        LouPrint("ISO FileSystem Has Been Found Parseing ISO System Information\n");
-        PLOUSINE_KERNEL_FILESYSTEM Iso9660FileSystem = LouKeMallocType(LOUSINE_KERNEL_FILESYSTEM, KERNEL_GENERIC_MEMORY);
-        Iso9660FileSystem->PortID = PortID;
-
-        return Iso9660FileSystem;
-    }*/
-
+    if((!BlockDevice) || (!OutFilesystem)){
+        return STATUS_INVALID_PARAMETER;
+    }
     BLOCK_SEGMENT Mbr = {
-        .BlockNumber = 0,
         .BlockCount = 1,
     };
-    PBLKDEV_OPENED_BLOCK_SEGMENT BlockSegment;
-    LOUSTATUS Status = BlkDevApiOpenBlockSegment(BlockDevice, &Mbr, &BlockSegment);
-    if(Status == STATUS_SUCCESS){
-        UINT16 BootSignature = 0;
-        Status = BlkDevApiReadBlockSegment(BlockSegment, &BootSignature, 510, 2);
-        if(Status == STATUS_SUCCESS){
-            LouPrint("BootSignature:%h\n", BootSignature);
-        }
+    SIZE BlockSize = BlkdevApiGetBlockSize(BlockDevice);
+    if(!BlockSize){
+        LouPrint("Iso9660FileSystemScan():ERROR BLKDEV Has Invalid Size:BLKDEV:%h\n", BlockDevice);
+        return STATUS_INVALID_PARAMETER;
     }
+    Mbr.BlockNumber = 32768 / BlockSize;
+    SIZE BlockCount = BlkdevApiGetBlockCount(BlockDevice);
+    if(Mbr.BlockNumber > BlockCount){
+        LouPrint("Iso9660FileSystemScan():ERROR PVD BLKNUMBER Exceeds BLKDEV Size:BLKDEV:%h\n", BlockDevice);
+        return STATUS_NO_SUCH_FILE;
+    }
+    PBLKDEV_OPENED_BLOCK_SEGMENT Pvd;
+    LOUSTATUS Status = BlkDevApiOpenBlockSegment(BlockDevice, &Mbr, &Pvd);
+    if(Status != STATUS_SUCCESS){
+        LouPrint("Iso9660FileSystemScan():ERROR Unable To Open PVD Block:BLKDEV:%h\n", BlockDevice);
+        return Status;
+    }
+    UINT64 TmpData;
+    UINT8* pTmpData = (UINT8*)&TmpData; 
+    PLOUSINE_KERNEL_MOUNTED_FILESYSTEM NewIsoMountedFilesystem;
 
-    LouPrint("Iso9660FileSystemScan()\n");
-    while(1);
+    Status = BlkDevApiReadBlockSegment(Pvd, pTmpData, 0, 1);
+    if(Status != STATUS_SUCCESS){
+        LouPrint("Iso9660FileSystemScan():ERROR Unable To Read PVD Block PVDTC:BLKDEV:%h\n", BlockDevice);
+        goto _ERROR_OUT;
+    }
+    if(pTmpData[0] != 0x01){
+        LouPrint("Iso9660FileSystemScan():ERROR Invalid PVD Block PVDTC:BLKDEV:%h\n", BlockDevice);
+        goto _ERROR_NO_FILE_OUT;
+    }
+    Status = BlkDevApiReadBlockSegment(Pvd, pTmpData, 1, 5);
+    if(Status != STATUS_SUCCESS){
+        LouPrint("Iso9660FileSystemScan():ERROR Unable To Read PVD Block VID:BLKDEV:%h\n", BlockDevice);
+        goto _ERROR_OUT;
+    }
+    if(strcmp((LOUSTR)pTmpData, "CD001")){
+        LouPrint("Iso9660FileSystemScan():ERROR Invalid PVD Block VID:BLKDEV:%h\n", BlockDevice);
+        goto _ERROR_NO_FILE_OUT;
+    }
+    Status = BlkDevApiReadBlockSegment(Pvd, pTmpData, 6, 1);
+    if(Status != STATUS_SUCCESS){
+        LouPrint("Iso9660FileSystemScan():ERROR Unable To Read PVD Block Version:BLKDEV:%h\n", BlockDevice);
+        goto _ERROR_OUT;
+    }
+    if(pTmpData[0] != 0x01){
+        LouPrint("Iso9660FileSystemScan():ERROR Invalid PVD Block Version:BLKDEV:%h\n", BlockDevice);
+        goto _ERROR_NO_FILE_OUT;
+    }
+    BlkDevApiCloseBlockSegment(Pvd);
+    NewIsoMountedFilesystem = LouKeMallocType(LOUSINE_KERNEL_MOUNTED_FILESYSTEM, KERNEL_GENERIC_MEMORY);
+    if(!NewIsoMountedFilesystem){
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+    NewIsoMountedFilesystem->BlockDevice = BlockDevice;
+    NewIsoMountedFilesystem->BlockOffset = Mbr.BlockNumber;
+    *OutFilesystem = NewIsoMountedFilesystem;
     return STATUS_SUCCESS;
+
+_ERROR_NO_FILE_OUT:
+    Status = STATUS_NO_SUCH_FILE;
+_ERROR_OUT:
+    BlkDevApiCloseBlockSegment(Pvd);
+    return Status;
 }
 
 LOUAPI

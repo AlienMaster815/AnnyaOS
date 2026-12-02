@@ -40,6 +40,14 @@ BlkdevApiGetBlockSize(
     return BlockDevice->BlockSize;
 }
 
+DRIVER_EXPORT
+SIZE  
+BlkdevApiGetBlockCount(
+    PBLOCK_DEVICE_OBJECT BlockDevice
+){
+    return BlockDevice->BlockCount;
+}
+
 DRIVER_EXPORT 
 LOUSTATUS 
 BlkdevApiCreateDeviceObject(

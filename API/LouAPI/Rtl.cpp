@@ -433,7 +433,7 @@ LouKeRtlCharToInteger(
 
 LOUAPI SIZE Utf16EncodedLength(UINT16* Charecter);
 LOUAPI UINT32 LouKeUtf32ToUpper(UINT32 C);
-LOUAPI UINT32 Utf16ToUint32(UINT16* Charecter);
+LOUAPI UINT32 Utf16CharToUint32Char(UINT16* Charecter);
 
 KERNEL_EXPORT
 LONG 
@@ -449,8 +449,8 @@ LouKeRtlCompareUtf16StringSafe(
     SIZE    Increment = 0;
     if(CaseInSensitive){
         while(Length){
-            Tmp1 = Utf16ToUint32((UINT16*)&String1[Index]);
-            Tmp2 = Utf16ToUint32((UINT16*)&String2[Index]);
+            Tmp1 = Utf16CharToUint32Char((UINT16*)&String1[Index]);
+            Tmp2 = Utf16CharToUint32Char((UINT16*)&String2[Index]);
             Tmp1 = LouKeUtf32ToUpper(Tmp1);
             Tmp2 = LouKeUtf32ToUpper(Tmp2);
             if(!Tmp1 || !Tmp2 || (Tmp1 != Tmp2)){
@@ -487,8 +487,8 @@ LouKeRtlCompareUtf16String(
     SIZE    Increment = 0;
     if(CaseInSensitive){
         while(1){
-            Tmp1 = Utf16ToUint32((UINT16*)&String1[Index]);
-            Tmp2 = Utf16ToUint32((UINT16*)&String2[Index]);
+            Tmp1 = Utf16CharToUint32Char((UINT16*)&String1[Index]);
+            Tmp2 = Utf16CharToUint32Char((UINT16*)&String2[Index]);
             Tmp1 = LouKeUtf32ToUpper(Tmp1);
             Tmp2 = LouKeUtf32ToUpper(Tmp2);
             if(!Tmp1 || !Tmp2 || (Tmp1 != Tmp2)){

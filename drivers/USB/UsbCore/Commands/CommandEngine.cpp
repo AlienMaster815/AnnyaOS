@@ -55,17 +55,10 @@ void UsbCoreHcdIoDeQueueManager(PVOID Params){
             continue;
         }
         ForEachListEntrySafe(TransferObject, TransferObjectSafe, &HcdObject->IoDeQueueItems, Peers){
-            CmdStatus = HcdObject->Operations->GetTransferStatus(TransferObject);
-            if(CmdStatus != STATUS_NO_WORK_DONE){
+            TransferObject->CompletionStatus = HcdObject->Operations->GetTransferStatus(TransferObject);
+            if(TransferObject->CompletionStatus != STATUS_NO_WORK_DONE){
                 LouKeListDeleteItem(&TransferObject->Peers);
                 LouKeDmaSignalDmaFence(&TransferObject->Transfer->DmaFence);
-                if(HcdObject->Operations->CleanupTransfer){
-                    LOUSTATUS CleanupStatus = HcdObject->Operations->CleanupTransfer(TransferObject);
-                    if(CleanupStatus != STATUS_SUCCESS){
-                        LouPrint("UsbCoreHcdIoDeQueueManager():HERE\n");
-                        while(1);
-                    }
-                }
             }
         }
         MutexUnlock(&HcdObject->IoDeQueueLock);
@@ -94,5 +87,17 @@ UsbCoreFenceTransferObject(
     PUSB_TRANSFER_OBJECT    TransferObject
 ){
     PUSB_HCD_OBJECT HcdObject = TransferObject->UsbDevice->Hcd;
-    return LouKeFenceDmaTransfer(TransferObject->Transfer);
+    LOUSTATUS Status = LouKeFenceDmaTransfer(TransferObject->Transfer);
+    LOUSTATUS CompletionStatus = TransferObject->CompletionStatus;
+    if(HcdObject->Operations->CleanupTransfer){
+        LOUSTATUS CleanupStatus = HcdObject->Operations->CleanupTransfer(TransferObject);
+        if(CleanupStatus != STATUS_SUCCESS){
+            LouPrint("UsbCoreFenceTransferObject():HERE\n");
+            while(1);
+        }
+    }
+    if(CompletionStatus != STATUS_SUCCESS){
+        return CompletionStatus;
+    }
+    return Status;
 }

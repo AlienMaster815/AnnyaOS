@@ -15,7 +15,7 @@ uintptr_t RBP_Current;
 -- with allocation functions
 */
 
-string KERNEL_VERSION = "0.6.06";
+string KERNEL_VERSION = "0.7.01";
 
 string KERNEL_ARCH = "64-BIT";
 
@@ -136,6 +136,7 @@ LOUAPI void LouKeWaitForApInitializationCompletion();
 void LouKeInitializeLouKeMallocSubsystem();
 DRIVER_EXPORT LOUSTATUS UsbCoreInitializeHostManagementAndBootDevices();
 void LouKeWaitForSystemWorkQueue();
+BOOLEAN LouKeIsSystemDiskMounted();
 
 void AdvancedLousineKernelInitialization(){
 
@@ -345,15 +346,24 @@ void LouOsKrnlStart(
 
     UsbCoreInitializeHostManagementAndBootDevices();
 
-    //InitializeFileSystemManager();
+    InitializeFileSystemManager();
 
-    //LouKeThreadSleep(2000);
+    if(!LouKeIsSystemDiskMounted()){
+        LouPrint("LOUSINE_KERNEL_PANIC:SYSTEM DISK COULD NOT BE MOUNTED\n");
+        LouKeThreadSleep(10000);
+        LouKeSystemShutdown(ShutdownPowerOff);    
+    }
+
+    LouPrint("Lousine Kernel Version %s %s\n", KERNEL_VERSION ,KERNEL_ARCH);
+    LouPrint("Hello Im Lousine Getting Things Ready\n");
     
-    //uint8_t StorageDevices = LouKeGetNumberOfStorageDevices();
-    //if(!StorageDevices){
-    //    LouPrint("No Storage Devices Detected\n");
-    //    while(1);
-    //}
+    //LouKeInitializeMouseHandling();
+
+    //InitializeBusCore();
+
+    //LouKeProbeSbIsa();
+
+    PciHalScanRuntimeDevices();    
 
     //TODO:
     //finish the IRQL system for all cores
@@ -363,30 +373,10 @@ void LouOsKrnlStart(
     //add non threshold limited DMA allocations
     //
     //Update the registry compiler for the modern Pool allocations
-
-
-    LouPrint("Successful Boot\n");
-    
-    //LouKeThreadSleep(2000);
-    
-    //LouKeSystemShutdown(ShutdownReboot);
-
-    while(1);
-
-    LouKeInitializeMouseHandling();
-
-    InitializeBusCore();
-
-    LouKeProbeSbIsa();
-
-    PciHalScanRuntimeDevices();    
-
     //TODO: stub LdmCore.h 
 
-    LouPrint("Lousine Kernel Version %s %s\n", KERNEL_VERSION ,KERNEL_ARCH);
-    LouPrint("Hello Im Lousine Getting Things Ready\n");
-    
-    //while(1);
+    LouPrint("Successful Boot\n");
+    while(1);
 
     PLOUSINE_ACCESS_TOKEN AccessToken = 0x00;
 

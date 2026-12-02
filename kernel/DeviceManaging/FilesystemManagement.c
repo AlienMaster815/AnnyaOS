@@ -14,6 +14,7 @@ typedef struct _LOUSINE_KERNEL_DEVICE_MANAGER_FILE_SYSTEM_TABLE{
 static mutex_t      FileSystemsLock = {0};
 static ListHeader   FileSystems = {0};
 static SIZE         FileSystemsLoaded = 0;
+static PLOUSINE_KERNEL_MOUNTED_FILESYSTEM SystemDisk = 0x00;
 
 KERNEL_EXPORT LOUSTATUS LouKeAllocateLousineKernelFilesystem(PLOUSINE_KERNEL_FILESYSTEM* OutFilesystem){
     if(!OutFilesystem){
@@ -131,6 +132,49 @@ void InitializeFileSystemManager(){
             if(Status != STATUS_SUCCESS){
                 goto _NEXT_FILESYSTEM;
             }
+            MountedFileSystem->FileSystem = TmpFileSystem;
+            if(!SystemDisk){
+                switch(SystemIdType){
+                    case VOLUME_IDENTIFER:{
+                        if(!MountedFileSystem->FileSystem->FileSystemGetVid){
+                            break;
+                        }
+                        LOUSTR VidString = 0;
+                        LOUSTATUS Status = MountedFileSystem->FileSystem->FileSystemGetVid(MountedFileSystem, &VidString);
+                        if(Status != STATUS_SUCCESS){
+                            break;
+                        }
+                        if(!strcmp(VidString, (LOUSTR)IdData)){
+                            LouPrint("Storage Device Is A System Disk\n");
+                            MountedFileSystem->DriveID = 'C';
+                            MountedFileSystem->IdType = SystemIdType;
+                            MountedFileSystem->Vid = VidString;
+                            SystemDisk = MountedFileSystem;
+                            goto _NEXT_FILESYSTEM;
+                        }
+                        break;
+                    }
+                    case VOLUME_SERIAL_NUMBER:{
+                        if(!MountedFileSystem->FileSystem->FileSystemGetVsi){
+                            break;
+                        }
+                        UINT64 VsnQuad = 0;
+                        LOUSTATUS Status = MountedFileSystem->FileSystem->FileSystemGetVsi(MountedFileSystem, &VsnQuad);
+                        if(Status != STATUS_SUCCESS){
+                            break;
+                        }
+                        if(!memcmp(&VsnQuad, &IdData, sizeof(UINT64))){
+                            LouPrint("Storage Device Is A System Disk\n");
+                            MountedFileSystem->DriveID = 'C';
+                            MountedFileSystem->IdType = SystemIdType;
+                            MountedFileSystem->Vsi = VsnQuad;                         
+                            SystemDisk = MountedFileSystem;   
+                            goto _NEXT_FILESYSTEM;
+                        }
+                        break;
+                    }
+                }
+            }
 
             LouPrint("InitializeFileSystemManager()\n");
             while(1);
@@ -142,84 +186,8 @@ void InitializeFileSystemManager(){
         BlkDevApiReleaseDeviceReference(TmpBlockDevice);
     }
     BlkDevPutBlockDevices();
+}
 
-    /*uint8_t PortCount = LouKeGetNumberOfStorageDevices();
-    PLOUSINE_KERNEL_DEVICE_MANAGER_FILE_SYSTEM_TABLE Tmp = &FileSystemTable;
-    for(size_t FileSystemIndex = 0 ; FileSystemIndex < FileSystemTableMembers; FileSystemIndex++){
-        PLOUSINE_KERNEL_FILESYSTEM FileSystemHandle = Tmp->FileSystem->KeyData;
-        if(!FileSystemHandle->FileSystemScan)continue;
-        for(uint8_t i = 0 ; i < PortCount; i ++){
-            LouPrint("Scanning Port:%d\n", i);
-            PLOUSINE_KERNEL_FILESYSTEM NewMountedFileSystem = FileSystemHandle->FileSystemScan(i);
-            if(NewMountedFileSystem){
-                PLOUSINE_KERNEL_MOUNTED_FILESYSTEMS TmpMfs = &MountedFileSystemTable;
-                for(size_t j = 0 ; j < MountedFileSystemTableMembers; j++){
-                    if(TmpMfs->List.NextHeader){
-                        TmpMfs = (PLOUSINE_KERNEL_MOUNTED_FILESYSTEMS)TmpMfs->List.NextHeader;
-                    }
-                }
-                TmpMfs->List.NextHeader = (PListHeader)LouKeMallocType(LOUSINE_KERNEL_MOUNTED_FILESYSTEMS, KERNEL_GENERIC_MEMORY);
-                TmpMfs->FileSystem = NewMountedFileSystem;
-                switch(SystemIdType){
-
-                    case VOLUME_IDENTIFER:{
-                        if(NewMountedFileSystem->FileSystemGetVid){
-                            LOUSTR VidString = 0;
-                            LOUSTATUS Status = NewMountedFileSystem->FileSystemGetVid(NewMountedFileSystem, &VidString);
-                            BOOLEAN IsSystemDrive = false;
-                            if(Status == STATUS_SUCCESS){
-                                if(!strcmp(VidString, (LOUSTR)IdData)){
-                                    IsSystemDrive = true;
-                                }
-                                LouKeFree(VidString);
-                            }
-                            if(IsSystemDrive){
-                                LouPrint("Storage Device Is A System Disk\n");
-                                NewMountedFileSystem->SystemDisk = true;
-                                NewMountedFileSystem->DriveID = 'C';
-                                MountedFileSystemTableMembers++;
-                                continue;
-                            }
-                        }
-                        break;
-                    }
-                    case VOLUME_SERIAL_NUMBER:{
-                        if(NewMountedFileSystem->FileSystemGetVsi){
-                            UINT64 VsnQuad = 0;
-                            LOUSTATUS Status = NewMountedFileSystem->FileSystemGetVsi(NewMountedFileSystem, &VsnQuad);
-                            if(Status == STATUS_SUCCESS){
-                                if(!memcmp(&VsnQuad, &IdData, sizeof(UINT64))){
-                                    LouPrint("Storage Device Is A System Disk\n");
-                                    NewMountedFileSystem->SystemDisk = true;
-                                    NewMountedFileSystem->DriveID = 'C';
-                                    MountedFileSystemTableMembers++;
-                                    continue;
-                                }
-                            }
-                            break;
-                        }
-                    }
-                    default:
-                        break;
-                }
-                for(uint8_t Drive = 0; Drive < 25; Drive++){
-                    if(DriveIdTable[Drive].DriveTaken){
-                        DriveIdTable[Drive].DriveTaken = true;
-                        NewMountedFileSystem->DriveID = DriveIdTable[Drive].DriveID;
-                    }
-                }
-                MountedFileSystemTableMembers++;
-            }
-        }  
-        if(Tmp->List.NextHeader){
-            Tmp = (PLOUSINE_KERNEL_DEVICE_MANAGER_FILE_SYSTEM_TABLE)Tmp->List.NextHeader;
-        }
-    }
-    switch(SystemIdType){
-        case VOLUME_IDENTIFER:{
-            LouKeFree(IdData);
-        }
-        default:
-            break;
-    }*/
+BOOLEAN LouKeIsSystemDiskMounted(){
+    return SystemDisk ? true : false;
 }

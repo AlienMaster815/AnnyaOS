@@ -37,7 +37,7 @@ LOUSTATUS _UsbCoreDeviceRequestSetAddressStart(
     Setup[6]  = 0x00;
     Setup[7]  = 0x00;
 
-    UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 2000);
+    UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
 
     return STATUS_SUCCESS;
 }

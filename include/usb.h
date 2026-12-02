@@ -196,6 +196,7 @@ typedef struct _USB_TRANSFER_OBJECT{
     PVOID                           SetupData; //if control Transfer
     SIZE                            TransferSize;
     PLOUSINE_DMA_TRANSFER           Transfer;
+    LOUSTATUS                       CompletionStatus;
 }USB_TRANSFER_OBJECT, * PUSB_TRANSFER_OBJECT;
 
 #ifndef _USB_CORE_INTERNALS_

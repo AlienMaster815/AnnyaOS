@@ -21,9 +21,13 @@ typedef struct _LOUSINE_KERNEL_MOUNTED_FILESYSTEM{
     ListHeader                          gPeers;
     struct _LOUSINE_KERNEL_FILESYSTEM*  FileSystem;
     LOUSINE_KERNEL_DRIVE_ID             DriveID;
-    bool                                SystemDisk;
     struct _BLOCK_DEVICE_OBJECT*        BlockDevice;
     UINT64                              BlockOffset;
+    SYSTEM_IDENTIFIER_TYPE              IdType;
+    union{
+        UINT64                          Vsi;
+        LOUSTR                          Vid;
+    };
 }LOUSINE_KERNEL_MOUNTED_FILESYSTEM, * PLOUSINE_KERNEL_MOUNTED_FILESYSTEM;
 
 typedef struct _LOUSINE_KERNEL_FILESYSTEM{
