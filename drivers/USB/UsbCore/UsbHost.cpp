@@ -176,10 +176,18 @@ UsbCoreInitializeHostManagementAndBootDevices(){
     MutexLock(&UsbHcdListLock);
     PUSB_HCD_OBJECT TmpHcd;
     ForEachListEntry(TmpHcd, &UsbHcdList, Peers){
+        if(USBHCD_FLAGS_GET_VERSION(TmpHcd->HcdFlags) == 2){
+            LouPrint("UsbCoreInitializeHostManagementAndBootDevices():TODO:USB2\n");
+            continue;
+        }
         UsbCoreCreateDefaultUsbDeviceObject(TmpHcd);
         UsbCoreProbeRootHub(TmpHcd);
     }
     MutexUnlock(&UsbHcdListLock);
+
+
+
     LouPrint("UsbCoreInitializeHostManagementAndBootDevices():STATUS_SUCCESS\n");
+    while(1);
     return STATUS_SUCCESS;
 }

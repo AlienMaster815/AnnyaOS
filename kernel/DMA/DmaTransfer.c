@@ -177,3 +177,36 @@ KERNEL_EXPORT PVOID LouKeDmaTransferGetOffsetVa(PLOUSINE_DMA_TRANSFER Transfer, 
     }
     return 0x00;
 }   
+
+KERNEL_EXPORT 
+LOUSTATUS 
+LouKeDmaTransferMemCopy(
+    PLOUSINE_DMA_TRANSFER   Transfer, 
+    SIZE                    Offset, 
+    SIZE                    Size, 
+    PVOID                   Data, 
+    BOOLEAN                 Out
+){
+    if((!Transfer) || (!Size) || (!Data)){
+        return STATUS_INVALID_PARAMETER;
+    }
+ 
+    SIZE Remainging = 0;
+    SIZE Done = 0;
+    SIZE CurrentTransfer = 0;
+    PVOID tData;
+    while(Size > Done){
+        tData = LouKeDmaTransferGetOffsetVa(Transfer, Offset + Done, &Remainging);
+        if(!tData){
+            return STATUS_INVALID_PARAMETER;
+        }
+        CurrentTransfer = MIN(Remainging, Size);
+        if(Out){
+            memcpy(tData, Data, CurrentTransfer);
+        }else{
+            memcpy(Data, tData, CurrentTransfer);
+        }
+        Done += CurrentTransfer;
+    }
+    return STATUS_SUCCESS;
+}

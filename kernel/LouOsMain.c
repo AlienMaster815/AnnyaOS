@@ -15,7 +15,7 @@ uintptr_t RBP_Current;
 -- with allocation functions
 */
 
-string KERNEL_VERSION = "0.7.01";
+string KERNEL_VERSION = "0.7.02";
 
 string KERNEL_ARCH = "64-BIT";
 

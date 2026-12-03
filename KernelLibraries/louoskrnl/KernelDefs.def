@@ -288,3 +288,4 @@ EXPORTS
     LouKeFinishDmaTransferFence
     LouKeRaiseIrql
     LouKeLowerIrql
+    LouKeDmaTransferMemCopy

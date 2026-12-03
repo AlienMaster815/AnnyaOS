@@ -39,7 +39,6 @@ typedef enum {
 typedef struct _USB_ENDPOINT_OBJECT{
     struct _USB_PIPE_OBJECT*    PipeObject;
     USB_ENDPOINT_DIRECTION      Direction;
-    SIZE                        MaxPacketSize;
     SIZE                        MaxBandwidth;
     PVOID                       HcdEndpointPrivateData;
 }USB_ENDPOINT_OBJECT, * PUSB_ENDPOINT_OBJECT;
@@ -88,7 +87,9 @@ typedef struct _USB_DEVICE_OBJECT{
     USB_PIPE_OBJECT             DefaultControlPipe;
     ListHeader                  PipeObjects;
     PVOID                       DevicePrivateData;
+    SIZE                        MaxPacketSize;
     PVOID                       HcdPrivateData;
+    PVOID                       UcdPrivateData;
 }USB_DEVICE_OBJECT, * PUSB_DEVICE_OBJECT;
 
 typedef struct _USB_HCD_OPERATIONS{
@@ -182,6 +183,7 @@ typedef enum{
     USB_TRANSFER_OBJECT_ISOCH,
 }USB_TRANSFER_OBJECT_TYPE;
 
+#define USB_TRANSFER_FLAG_NONE      (0)
 #define USB_TRANSFER_FLAG_DATA_OUT  (1 << 0)
 #define USB_TRANSFER_FLAG_NO_DATA   (1 << 1)
 

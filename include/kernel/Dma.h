@@ -75,6 +75,8 @@ KERNEL_EXPORT LOUSTATUS LouKeSetupDmaTransferFence(PLOUSINE_DMA_TRANSFER Transfe
 KERNEL_EXPORT void LouKeDestroyDmaTransfer(PLOUSINE_DMA_TRANSFER Transfer);
 KERNEL_EXPORT PLOUSINE_DMA_TRANSFER LouKeCreateDmaTransfer(PLOUSINE_DMA_DEVICE DmaDevice, SIZE AllocationSize, SIZE LowestAlignment);
 KERNEL_EXPORT PVOID LouKeDmaTransferGetOffsetVa(PLOUSINE_DMA_TRANSFER Transfer, SIZE ByteOffset, SIZE* RemainingInSegment);
+KERNEL_EXPORT LOUSTATUS LouKeDmaTransferMemCopy(PLOUSINE_DMA_TRANSFER Transfer, SIZE Offset, SIZE Size, PVOID Data, BOOLEAN Out);
+
 
 #ifdef __cplusplus
 }

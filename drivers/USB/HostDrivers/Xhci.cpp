@@ -361,6 +361,7 @@ LOUSTATUS XhciDeviceAllocateAddress(
         MaxPacketSize = 512;
     }
 
+    Device->MaxPacketSize = MaxPacketSize;
     Ep0Context[1] = (MaxPacketSize << 16) | (4 << 3) | (3 << 1);
 
     UINT64 RingPhys = (UINT64)(UINT8*)&PrivateData->TransferRing.PhysicalRing[0];
