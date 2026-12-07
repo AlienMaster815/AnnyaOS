@@ -65,6 +65,7 @@ UsbCoreFreeUsbControlTransfer(
         return STATUS_INVALID_PARAMETER;
     }
     PUSB_HCD_OBJECT HcdObject = Transfer->UsbDevice->Hcd;
+
     if(Transfer->TransferFlags & USB_TRANSFER_FLAG_NO_DATA){
         LouKeDestroyDmaTransfer(Transfer->Transfer);
     }else{

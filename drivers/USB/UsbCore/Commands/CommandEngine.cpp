@@ -73,6 +73,7 @@ void UsbCoreCommitUsbTransferToCommandEngine(
     LouKeSetupDmaTransferFence(TransferObject->Transfer, MsTimeout);
     PUSB_HCD_OBJECT HcdObject = TransferObject->UsbDevice->Hcd;
     LouKIRQL Irql;
+    LOUSTATUS Status;
     if(HcdObject->Operations->PrepTransfer){
         HcdObject->Operations->PrepTransfer(TransferObject);
     }
@@ -89,13 +90,6 @@ UsbCoreFenceTransferObject(
     PUSB_HCD_OBJECT HcdObject = TransferObject->UsbDevice->Hcd;
     LOUSTATUS Status = LouKeFenceDmaTransfer(TransferObject->Transfer);
     LOUSTATUS CompletionStatus = TransferObject->CompletionStatus;
-    if(HcdObject->Operations->CleanupTransfer){
-        LOUSTATUS CleanupStatus = HcdObject->Operations->CleanupTransfer(TransferObject);
-        if(CleanupStatus != STATUS_SUCCESS){
-            LouPrint("UsbCoreFenceTransferObject():HERE\n");
-            while(1);
-        }
-    }
     if(CompletionStatus != STATUS_SUCCESS){
         return CompletionStatus;
     }

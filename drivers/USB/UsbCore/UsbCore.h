@@ -8,6 +8,15 @@
 #include <LouDDK.h>
 #include <usb.h>
 
+typedef struct _USB_DEVICE_DESCRIPTOR_CACHE_OBJECT{
+    SIZE    DataSize;
+    UINT8*  Data;
+}USB_DEVICE_DESCRIPTOR_CACHE_OBJECT, * PUSB_DEVICE_DESCRIPTOR_CACHE_OBJECT;
+
+typedef struct _USB_DEVICE_UCD_PRIVATE_DATA{
+    XARRAY  Descriptors;
+}USB_DEVICE_UCD_PRIVATE_DATA, * PUSB_DEVICE_UCD_PRIVATE_DATA;
+
 void UsbCoreCommitUsbTransferToCommandEngine(PUSB_TRANSFER_OBJECT TransferObject, int MsTimeout);
 LOUSTATUS UsbCoreFenceTransferObject(PUSB_TRANSFER_OBJECT TransferObject);
 
@@ -35,6 +44,20 @@ LOUSTATUS _UsbCoreDeviceRequestGetInterfaceEnd(PUSB_TRANSFER_OBJECT TransferObje
 LOUSTATUS _UsbCoreDeviceRequestSetInterfaceStart(PUSB_TRANSFER_OBJECT* OutObject, PUSB_DEVICE_OBJECT UsbDevice, UINT16 Interface, UINT16 AlternateSetting);
 LOUSTATUS _UsbCoreDeviceRequestSetInterfaceEnd(PUSB_TRANSFER_OBJECT TransferObject);
 
+LOUSTATUS _UsbCoreDeviceRequestClearFeatureStart(PUSB_TRANSFER_OBJECT* OutObject, PUSB_DEVICE_OBJECT UsbDevice, UINT8 Recipient, UINT16 FeatureSelector, UINT16 Zie);
+LOUSTATUS _UsbCoreDeviceRequestClearFeatureEnd(PUSB_TRANSFER_OBJECT TransferObject);
+
+LOUSTATUS _UsbCoreDeviceRequestSetFeatureStart(PUSB_TRANSFER_OBJECT* OutObject, PUSB_DEVICE_OBJECT UsbDevice, UINT8 Recipient, UINT16 FeatureSelector, UINT8 TestSelector, UINT16 Zie);
+LOUSTATUS _UsbCoreDeviceRequestSetFeatureEnd(PUSB_TRANSFER_OBJECT TransferObject);
+
+LOUSTATUS _UsbCoreDeviceRequestGetStatusStart(PUSB_TRANSFER_OBJECT* OutObject, PUSB_DEVICE_OBJECT UsbDevice, UINT8 Recipient, UINT16 Zie);
+LOUSTATUS _UsbCoreDeviceRequestGetStatusEnd(PUSB_TRANSFER_OBJECT TransferObject, UINT16* Out);
+
+LOUSTATUS _UsbCoreDeviceRequestSyncFrameStart(PUSB_TRANSFER_OBJECT* OutObject, PUSB_DEVICE_OBJECT UsbDevice, UINT16 Endpoint);
+LOUSTATUS _UsbCoreDeviceRequestSyncFrameEnd(PUSB_TRANSFER_OBJECT TransferObject, UINT16* Out);
+
 LOUSTATUS UsbCoreCreateDefaultControlPipe(PUSB_DEVICE_OBJECT UsbDevice);
+
+LOUSTATUS UsbCoreInitializeBootUsbDevice(PUSB_DEVICE_OBJECT DeviceObject);
 
 #endif

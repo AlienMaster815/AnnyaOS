@@ -151,7 +151,7 @@ void kmain(){
     if(LIMINE_BASE_REVISION_SUPPORTED(limine_base_revision) == false){
         HaltAndCatchFile();
     }
-
+    
     //set up the first gig of data
     L3Tables[0] = (UINT64)LimineGetPhysicalAddress((UINTPTR)&L2Tables[0]) | 0b11;
 

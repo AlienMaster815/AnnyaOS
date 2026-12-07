@@ -358,6 +358,38 @@ LOUSTATUS OhciStopRhPort(PUSB_HCD_OBJECT Hcd, UINT32 Port){
     return STATUS_SUCCESS;
 }
 
+static void OhciCleanupTransferPrivateData(
+    PUSB_TRANSFER_OBJECT        Transfer,
+    POHCI_TRANSFER_PRIVATE_DATA PrivateData
+){
+    if(!PrivateData){
+        return;
+    }
+    PUSB_DEVICE_OBJECT  UsbDevice = Transfer->UsbDevice;
+    PUSB_HCD_OBJECT     HcdObject = UsbDevice->Hcd;
+
+    POHCI_TD_LIST Current = (POHCI_TD_LIST)PrivateData->Setup.Peers.NextHeader;
+    while(Current){
+        POHCI_TD_LIST Next = (POHCI_TD_LIST)Current->Peers.NextHeader;
+        if(Current->Td){
+            OhciFreeDma(HcdObject, Current->Td);
+        }
+        LouKeFree(Current);
+        Current = Next;
+    }
+
+    if(PrivateData->Setup.Td){
+        OhciFreeDma(HcdObject, PrivateData->Setup.Td);
+    }
+
+    LouKeFree(PrivateData);
+    if(Transfer){
+        Transfer->HcdPrivateData = 0x00;
+    }
+}
+
+LOUSTATUS OhciCreateTD(PUSB_HCD_OBJECT HcdObject, POHCI_TRANSFER_DESCRIPTOR* TransferDescriptor, POHCI_TD_INITIALIZOR Initializor);
+
 LOUSTATUS OhciPrepTransfer(PUSB_TRANSFER_OBJECT Transfer){
     PUSB_DEVICE_OBJECT          UsbDevice = Transfer->UsbDevice;
     PUSB_HCD_OBJECT             HcdDevice = UsbDevice->Hcd;
@@ -365,36 +397,164 @@ LOUSTATUS OhciPrepTransfer(PUSB_TRANSFER_OBJECT Transfer){
     USB_TRANSFER_OBJECT_TYPE    TransferType = Transfer->ObjectType;
     POHCI_TRANSFER_PRIVATE_DATA TransferPrivateData = LouKeMallocType(OHCI_TRANSFER_PRIVATE_DATA, KERNEL_GENERIC_MEMORY);  
     LOUSTATUS                   Status;
+
     if(!TransferPrivateData){
+        LouPrint("OHCI.SYS:OhciPrepTransfer():Error Unable To Allocate Transfer Private Data\n");
         return STATUS_INSUFFICIENT_RESOURCES;
     }
     
+    memset(TransferPrivateData, 0, sizeof(OHCI_TRANSFER_PRIVATE_DATA));
     Transfer->HcdPrivateData = (PVOID)TransferPrivateData;
 
-    Status = OhciCreateSetupTD(
-        HcdDevice,
-        OhciGetDmaAddress(Transfer->SetupData),
-        &TransferPrivateData->Setup
-    );
-    if(Status != STATUS_SUCCESS){
-        return Status;
-    }
-    if(!Transfer->TransferSize){
+    if(TransferType == USB_TRANSFER_OBJECT_CONTROL){
+        Status = OhciCreateSetupTD(
+            HcdDevice,
+            OhciGetDmaAddress(Transfer->SetupData),
+            &TransferPrivateData->Setup
+        );
+        if(Status != STATUS_SUCCESS){
+            LouPrint("OHCI.SYS:OhciPrepTransfer():Error Unable To Create Setup TD\n");
+            goto _CLEANUP;
+        }
+
+        if(!Transfer->TransferSize){
+            Status = OhciCreateStatusTD(
+                HcdDevice,
+                &TransferPrivateData->Setup,
+                OHCI_TD_DIRECTION_IN,
+                &TransferPrivateData->DumbyID
+            );
+            if(Status != STATUS_SUCCESS){
+                LouPrint("OHCI.SYS:OhciPrepTransfer():Error Unable To Create Status TD\n");
+                goto _CLEANUP;
+            }
+            TransferPrivateData->DumbyID = (POHCI_TD_LIST)TransferPrivateData->DumbyID->Peers.NextHeader;
+            return STATUS_SUCCESS;
+        }
+
+        if(Transfer->TransferFlags & USB_TRANSFER_FLAG_DATA_OUT){
+            if(Transfer->Transfer->Type == LOUSINE_DMA_TRANSFER_TYPE_SCATTERED){
+                LouPrint("OhciPrepTransfer() OUT ScatterGather\n");
+                while(1);
+            }
+            Status = OhciCreateDataTD(
+                HcdDevice,
+                &TransferPrivateData->Setup,
+                OHCI_TD_DIRECTION_OUT,
+                OhciGetDmaAddress((UINT8*)Transfer->Transfer->StandardTransfer.DmaAddress),
+                Transfer->TransferSize,
+                false,
+                true,
+                0x00
+            );
+            if(Status != STATUS_SUCCESS){
+                LouPrint("OHCI.SYS:OhciPrepTransfer():Error Unable To Create Data TD\n");
+                goto _CLEANUP;
+            }
+            Status = OhciCreateStatusTD(
+                HcdDevice,
+                &TransferPrivateData->Setup,
+                OHCI_TD_DIRECTION_IN,
+                &TransferPrivateData->DumbyID
+            );
+            if(Status != STATUS_SUCCESS){
+                LouPrint("OHCI.SYS:OhciPrepTransfer():Error Unable To Create Status TD\n");
+                goto _CLEANUP;
+            }
+            TransferPrivateData->DumbyID = (POHCI_TD_LIST)TransferPrivateData->DumbyID->Peers.NextHeader;
+            return STATUS_SUCCESS;
+        }
+
+        if(Transfer->Transfer->Type == LOUSINE_DMA_TRANSFER_TYPE_SCATTERED){
+            LouPrint("OhciPrepTransfer() IN ScatterGather\n");
+            while(1);
+        }
+
+        Status = OhciCreateDataTD(
+            HcdDevice,
+            &TransferPrivateData->Setup,
+            OHCI_TD_DIRECTION_IN,
+            OhciGetDmaAddress((UINT8*)Transfer->Transfer->StandardTransfer.DmaAddress),
+            Transfer->TransferSize,
+            true,
+            true,
+            0x00
+        );
+        if(Status != STATUS_SUCCESS){
+            LouPrint("OHCI.SYS:OhciPrepTransfer():Error Unable To Create Data TD\n");
+            goto _CLEANUP;
+        }
+
         Status = OhciCreateStatusTD(
             HcdDevice,
             &TransferPrivateData->Setup,
-            2,
+            OHCI_TD_DIRECTION_OUT,
             &TransferPrivateData->DumbyID
         );
         if(Status != STATUS_SUCCESS){
-            return Status;
+            LouPrint("OHCI.SYS:OhciPrepTransfer():Error Unable To Create Status TD\n");
+            goto _CLEANUP;
         }
+
         TransferPrivateData->DumbyID = (POHCI_TD_LIST)TransferPrivateData->DumbyID->Peers.NextHeader;
         return STATUS_SUCCESS;
     }
-    LouPrint("OhciPrepTransfer():HERE\n"); //TODO: setup TD's for transfer
-    while(1);    
-    return STATUS_SUCCESS;
+    else if((TransferType == USB_TRANSFER_OBJECT_BULK) || 
+            (TransferType == USB_TRANSFER_OBJECT_INTERRUPT)){
+        if(!Transfer->TransferSize){
+            Status = STATUS_INVALID_PARAMETER;
+            goto _CLEANUP;
+        }
+
+        if(Transfer->Transfer->Type == LOUSINE_DMA_TRANSFER_TYPE_SCATTERED){
+            LouPrint("OhciPrepTransfer() Bulk/Int ScatterGather\n");
+            while(1);
+        }
+
+        BOOLEAN IsOut = (Transfer->TransferFlags & USB_TRANSFER_FLAG_DATA_OUT) ? true : false;
+        UINT8 Direction = IsOut ? OHCI_TD_DIRECTION_OUT : OHCI_TD_DIRECTION_IN;
+        BOOLEAN BufferRounding = IsOut ? false : true;
+        UINT32 PhyAddress = OhciGetDmaAddress((UINT8*)Transfer->Transfer->StandardTransfer.DmaAddress);
+
+        OHCI_TD_INITIALIZOR FirstDataInit = {
+            .BufferRounding = (UINT8)(BufferRounding ? 1 : 0),
+            .DirectionPID = Direction,
+            .DelayInterrupt = 0,
+            .DataToggle = 0,
+            .ErrorCount = 0,
+            .ConditionCode = 0x0F,
+            .CurrentBufferPointer = PhyAddress,
+            .NextTD = 0,
+            .BufferEnd = (UINT32)(PhyAddress + Transfer->TransferSize - 1),
+        };
+
+        POHCI_TRANSFER_DESCRIPTOR FirstTd;
+        Status = OhciCreateTD(HcdDevice, &FirstTd, &FirstDataInit);
+        if(Status != STATUS_SUCCESS){
+            LouPrint("OHCI.SYS:OhciPrepTransfer():Error Unable To Create Bulk/Int Data TD\n");
+            goto _CLEANUP;
+        }
+        TransferPrivateData->Setup.Td = FirstTd;
+
+        Status = OhciCreateDummyTD(
+            HcdDevice,
+            &TransferPrivateData->Setup,
+            &TransferPrivateData->DumbyID
+        );
+        if(Status != STATUS_SUCCESS){
+            LouPrint("OHCI.SYS:OhciPrepTransfer():Error Unable To Create Dummy TD\n");
+            goto _CLEANUP;
+        }
+
+        return STATUS_SUCCESS;
+    }
+
+    LouPrint("OhciPrepTransfer():Unsupported Transfer Type\n");
+    Status = STATUS_INVALID_PARAMETER;
+
+_CLEANUP:
+    OhciCleanupTransferPrivateData(Transfer, TransferPrivateData);
+    return Status;
 }
 
 
@@ -407,70 +567,72 @@ LOUSTATUS OhciCommitTransfer(PUSB_TRANSFER_OBJECT Transfer){
     USB_TRANSFER_OBJECT_TYPE    TransferType = Transfer->ObjectType;
     POHCI_OPERATIONAL_REGISTERS OpRegs = OhciDevice->OperationalRegisters;
 
-    if(TransferType == USB_TRANSFER_OBJECT_CONTROL){
-        PUSB_ENDPOINT_OBJECT Endpoint = Transfer->Pipe->EndpointObject[0];
-        POHCI_ED_PRIVATE_DATA EndpointData = (POHCI_ED_PRIVATE_DATA)Endpoint->HcdEndpointPrivateData;
-        POHCI_ENDPOINT_DESCRIPTOR Ed = (POHCI_ENDPOINT_DESCRIPTOR)EndpointData->EdHandle->Ed;
-        POHCI_TD_LIST OldDumby = (POHCI_TD_LIST)EndpointData->EdHandle->Tds.Peers.NextHeader;
-        EndpointData->EdHandle->Tds.Peers.NextHeader = (PListHeader)DumbyID;
-        TransferPrivateData->DoneHeadID = OldDumby;
+    PUSB_ENDPOINT_OBJECT Endpoint = Transfer->Pipe->EndpointObject[0];
+    POHCI_ED_PRIVATE_DATA EndpointData = (POHCI_ED_PRIVATE_DATA)Endpoint->HcdEndpointPrivateData;
+    POHCI_ENDPOINT_DESCRIPTOR Ed = (POHCI_ENDPOINT_DESCRIPTOR)EndpointData->EdHandle->Ed;
+    POHCI_TD_LIST OldDumby = (POHCI_TD_LIST)EndpointData->EdHandle->Tds.Peers.NextHeader;
         
-        OhciSetEdSkip(Ed, true);
+    EndpointData->EdHandle->Tds.Peers.NextHeader = (PListHeader)DumbyID;
+    DumbyID->Peers.LastHeader = (PListHeader)&EndpointData->EdHandle->Tds;
+    TransferPrivateData->DoneHeadID = OldDumby;
+        
+    OhciSetEdSkip(Ed, true);
 
-        memcpy(OldDumby->Td, TransferPrivateData->Setup.Td, sizeof(OHCI_TRANSFER_DESCRIPTOR));
-        OldDumby->Peers.NextHeader = TransferPrivateData->Setup.Peers.NextHeader;
+    memcpy(OldDumby->Td, TransferPrivateData->Setup.Td, sizeof(OHCI_TRANSFER_DESCRIPTOR));
+    OldDumby->Peers.NextHeader = TransferPrivateData->Setup.Peers.NextHeader;
 
-        OhciSetEdTail(Ed, OhciGetDmaAddress(DumbyID->Td));
+    OhciSetEdTail(Ed, OhciGetDmaAddress(DumbyID->Td));
 
-        OhciSetEdSkip(Ed, false);
+    OhciSetEdSkip(Ed, false);
 
+    if(TransferType == USB_TRANSFER_OBJECT_CONTROL){
         OpRegs->HcCommandStatus = OHCI_COMMAND_STATUS_CLF;
-
-        return STATUS_SUCCESS;
     }
-
-    LouPrint("OhciCommitTransfer():HERE\n");
-    while(1);
+    else if(TransferType == USB_TRANSFER_OBJECT_BULK){
+        OpRegs->HcCommandStatus = OHCI_COMMAND_STATUS_BLF;
+    }
     return STATUS_SUCCESS;
 }
 
+
 LOUSTATUS OhciGetTransferStatus(PUSB_TRANSFER_OBJECT Transfer){
-    PUSB_DEVICE_OBJECT          UsbDevice = Transfer->UsbDevice;
-    PUSB_HCD_OBJECT             HcdObject = UsbDevice->Hcd;
     POHCI_TRANSFER_PRIVATE_DATA TransferPrivateData = (POHCI_TRANSFER_PRIVATE_DATA)Transfer->HcdPrivateData;
     POHCI_TD_LIST               DumbyID = TransferPrivateData->DumbyID;
     USB_TRANSFER_OBJECT_TYPE    TransferType = Transfer->ObjectType;
 
-    if(TransferType == USB_TRANSFER_OBJECT_CONTROL){
-        PUSB_ENDPOINT_OBJECT      Endpoint = Transfer->Pipe->EndpointObject[0];
-        POHCI_ED_PRIVATE_DATA     EndpointData = (POHCI_ED_PRIVATE_DATA)Endpoint->HcdEndpointPrivateData;
-        POHCI_ENDPOINT_DESCRIPTOR Ed = (POHCI_ENDPOINT_DESCRIPTOR)EndpointData->EdHandle->Ed;
+    PUSB_ENDPOINT_OBJECT      Endpoint = Transfer->Pipe->EndpointObject[0];
+    POHCI_ED_PRIVATE_DATA     EndpointData = (POHCI_ED_PRIVATE_DATA)Endpoint->HcdEndpointPrivateData;
+    POHCI_ENDPOINT_DESCRIPTOR Ed = (POHCI_ENDPOINT_DESCRIPTOR)EndpointData->EdHandle->Ed;
 
-        LouKeMemoryBarrier();
+    LouKeMemoryBarrier();
 
-        UINT32 HeadP = Ed->Dword2;
-        UINT32 TailDummyPhys = OhciGetDmaAddress(DumbyID->Td);
-        BOOLEAN Halted = (Ed->Dword2 & 0x01) ? true : false;
+    UINT32 HeadP = Ed->Dword2 & OHCI_ED_HEADP_MASK;
+    UINT32 TailDummyPhys = OhciGetDmaAddress(DumbyID->Td) & OHCI_ED_HEADP_MASK;
+    BOOLEAN Halted = (Ed->Dword2 & 0x01) ? true : false;
 
-        if(!Halted && (HeadP != TailDummyPhys)){
-            return STATUS_NO_WORK_DONE;
-        }
-        POHCI_TD_LIST CurrentTdNode = TransferPrivateData->DoneHeadID;
-        while(CurrentTdNode && (CurrentTdNode != DumbyID)){
-            POHCI_TRANSFER_DESCRIPTOR Td = (POHCI_TRANSFER_DESCRIPTOR)CurrentTdNode->Td;
-            UINT8 Cc = (UINT8)((Td->Dword0 >> OHCI_TD_CC_SHIFT) & OHCI_TD_CC_MASK);
-            if(Cc != 0x00){
-                return STATUS_UNSUCCESSFUL;
+    if(!Halted && (HeadP != TailDummyPhys)){
+        return STATUS_NO_WORK_DONE;
+    }
+    POHCI_TD_LIST CurrentTdNode = TransferPrivateData->DoneHeadID;
+    while(CurrentTdNode && (CurrentTdNode != DumbyID)){
+        POHCI_TRANSFER_DESCRIPTOR Td = (POHCI_TRANSFER_DESCRIPTOR)CurrentTdNode->Td;
+        UINT8 Cc = (UINT8)((Td->Dword0 >> OHCI_TD_CC_SHIFT) & OHCI_TD_CC_MASK);
+        if(Cc != 0x00){
+            OhciSetEdSkip(Ed, true);
+            if(TransferType == USB_TRANSFER_OBJECT_CONTROL){
+                Ed->Dword2 = TailDummyPhys;
+            }else{
+                Ed->Dword2 = TailDummyPhys | (Ed->Dword2 & 0x03);
             }
-            CurrentTdNode = (POHCI_TD_LIST)CurrentTdNode->Peers.NextHeader;
+            OhciSetEdSkip(Ed, false);
+            return STATUS_UNSUCCESSFUL;
         }
-        return STATUS_SUCCESS;
+        CurrentTdNode = (POHCI_TD_LIST)CurrentTdNode->Peers.NextHeader;
     }
 
-    LouPrint("OhciGetTransferStatus():HERE\n");
-    while(1);
     return STATUS_SUCCESS;
 }
+
 
 
 LOUSTATUS OhciCleanupTransfer(PUSB_TRANSFER_OBJECT Transfer){
@@ -490,6 +652,7 @@ LOUSTATUS OhciCleanupTransfer(PUSB_TRANSFER_OBJECT Transfer){
         LouKeFree(Current);
         Current = Next;
     }
+    Transfer->HcdPrivateData = 0x00;
     LouKeFree(TransferPrivateData);
     return STATUS_SUCCESS;
 }

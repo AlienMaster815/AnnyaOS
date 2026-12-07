@@ -98,6 +98,7 @@ LOUSTATUS UsbCoreCreateRoothubDevice(
     NewDevice->UplinkPort = 0x00;
     NewDevice->PortNumber = PortNumber;
     NewDevice->Hcd = HcdObject;
+    NewDevice->MaxPacketSize = 8;
 
     if(HcdObject->Operations->DeviceAllocateAddress){
         Status = HcdObject->Operations->DeviceAllocateAddress(HcdObject, NewDevice);
@@ -173,19 +174,19 @@ DRIVER_EXPORT
 LOUSTATUS
 UsbCoreInitializeHostManagementAndBootDevices(){
     LouPrint("UsbCoreInitializeHostManagementAndBootDevices()\n");
-    MutexLock(&UsbHcdListLock);
     PUSB_HCD_OBJECT TmpHcd;
+    PUSB_DEVICE_OBJECT TmpDev;
+    MutexLock(&UsbHcdListLock);
     ForEachListEntry(TmpHcd, &UsbHcdList, Peers){
-        if(USBHCD_FLAGS_GET_VERSION(TmpHcd->HcdFlags) == 2){
-            LouPrint("UsbCoreInitializeHostManagementAndBootDevices():TODO:USB2\n");
-            continue;
-        }
         UsbCoreCreateDefaultUsbDeviceObject(TmpHcd);
         UsbCoreProbeRootHub(TmpHcd);
     }
     MutexUnlock(&UsbHcdListLock);
-
-
+    MutexLock(&UsbDevicesListLock);
+    ForEachListEntry(TmpDev, &UsbDevicesList, Peers){
+        UsbCoreInitializeBootUsbDevice(TmpDev);
+    }
+    MutexUnlock(&UsbDevicesListLock);
 
     LouPrint("UsbCoreInitializeHostManagementAndBootDevices():STATUS_SUCCESS\n");
     while(1);

@@ -42,11 +42,7 @@ UsbCoreDeviceRequestGetDescriptor(
     if(Status != STATUS_SUCCESS){
         return Status;
     }
-    return _UsbCoreDeviceRequestGetDescriptorEnd(
-        TransferObject,
-        Data,
-        DescriptorLength
-    );
+    return _UsbCoreDeviceRequestGetDescriptorEnd(TransferObject, Data, DescriptorLength);
 }
 
 DRIVER_EXPORT
@@ -63,7 +59,8 @@ UsbCoreDeviceRequestSetDescriptor(
         return STATUS_INVALID_PARAMETER;
     }
     PUSB_TRANSFER_OBJECT TransferObject;
-    LOUSTATUS Status = _UsbCoreDeviceRequestSetDescriptorStart(
+    LOUSTATUS Status;
+    Status = _UsbCoreDeviceRequestSetDescriptorStart(
         &TransferObject, 
         UsbDevice,
         DescriptorType,
@@ -97,8 +94,6 @@ UsbCoreDeviceRequestGetConfiguration(
     }
     return _UsbCoreDeviceRequestGetConfigurationEnd(TransferObject, OutConfig);
 }
-
-//GET_INTERFACE
 
 DRIVER_EXPORT
 LOUSTATUS
@@ -158,4 +153,83 @@ UsbCoreDeviceRequestSetInterface(
         return Status;
     }
     return _UsbCoreDeviceRequestSetInterfaceEnd(TransferObject);
+}
+
+DRIVER_EXPORT
+LOUSTATUS
+UsbCoreDeviceRequestClearFeature(
+    PUSB_DEVICE_OBJECT  UsbDevice,
+    UINT8               Recipient,
+    UINT16              FeatureSelector,
+    UINT16              Zie
+){
+    PUSB_TRANSFER_OBJECT TransferObject;
+    LOUSTATUS Status = _UsbCoreDeviceRequestClearFeatureStart(
+        &TransferObject, 
+        UsbDevice, 
+        Recipient,
+        FeatureSelector,
+        Zie
+    );
+    if(Status != STATUS_SUCCESS){
+        return Status;
+    }
+    return _UsbCoreDeviceRequestClearFeatureEnd(TransferObject);
+}
+
+DRIVER_EXPORT
+LOUSTATUS
+UsbCoreDeviceRequestSetFeature(
+    PUSB_DEVICE_OBJECT  UsbDevice,
+    UINT8               Recipient,
+    UINT16              FeatureSelector,
+    UINT8               TestSelector,
+    UINT16              Zie
+){
+    PUSB_TRANSFER_OBJECT TransferObject;
+    LOUSTATUS Status = _UsbCoreDeviceRequestSetFeatureStart(
+        &TransferObject, 
+        UsbDevice, 
+        Recipient,
+        FeatureSelector,
+        TestSelector,
+        Zie
+    );
+    if(Status != STATUS_SUCCESS){
+        return Status;
+    }
+    return _UsbCoreDeviceRequestSetFeatureEnd(TransferObject);
+}
+
+DRIVER_EXPORT
+LOUSTATUS
+UsbCoreDeviceRequestGetStatus(
+    PUSB_DEVICE_OBJECT  UsbDevice,
+    UINT8               Recipient,
+    UINT16              Zie,
+    UINT16*             Out
+){
+    PUSB_TRANSFER_OBJECT TransferObject;
+    LOUSTATUS Status = _UsbCoreDeviceRequestGetStatusStart(&TransferObject, UsbDevice, Recipient, Zie);
+    if(Status != STATUS_SUCCESS){
+        return Status;
+    }
+    return _UsbCoreDeviceRequestGetStatusEnd(TransferObject, Out);
+}
+
+
+DRIVER_EXPORT
+LOUSTATUS
+UsbCoreDeviceRequestSyncFrame(
+    PUSB_DEVICE_OBJECT  UsbDevice,
+    UINT8               Recipient,
+    UINT16              Endpoint,
+    UINT16*             Out
+){
+    PUSB_TRANSFER_OBJECT TransferObject;
+    LOUSTATUS Status = _UsbCoreDeviceRequestSyncFrameStart(&TransferObject, UsbDevice, Endpoint);
+    if(Status != STATUS_SUCCESS){
+        return Status;
+    }
+    return _UsbCoreDeviceRequestSyncFrameEnd(TransferObject, Out);
 }

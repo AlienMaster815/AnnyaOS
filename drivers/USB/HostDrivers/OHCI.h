@@ -348,6 +348,7 @@ LOUSTATUS OhciCreateStatusTD(PUSB_HCD_OBJECT HcdObject, POHCI_TD_LIST SetupHandl
 LOUSTATUS OhciCreateSetupTD(PUSB_HCD_OBJECT HcdObject, UINT32 PhyAddress, POHCI_TD_LIST TdHandle);
 void OhciSetEdSkip(POHCI_ENDPOINT_DESCRIPTOR Ed, BOOLEAN Skip);
 void OhciSetEdTail(POHCI_ENDPOINT_DESCRIPTOR Ed, UINT32 Tail);
+LOUSTATUS OhciCreateDataTD(PUSB_HCD_OBJECT HcdObject, POHCI_TD_LIST SetupHandle, UINT8 Direction, UINT32 PhyAddress, UINT32 Length, BOOLEAN BufferRounding, BOOLEAN ForceData1, POHCI_TD_LIST* OutHandle);
 
 /*
 

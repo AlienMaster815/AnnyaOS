@@ -433,17 +433,17 @@ LOUSTATUS XhciPrepTransfer(PUSB_TRANSFER_OBJECT Transfer){
     if(!Transfer->UsbDevice->DeviceAddress){
         return STATUS_INVALID_PARAMETER;
     }
-
-
+    LouPrint("XhciPrepTransfer()\n");
+    while(1);
     return STATUS_SUCCESS;
 }
 
 LOUSTATUS XhciCommitTransfer(PUSB_TRANSFER_OBJECT Transfer){
     if(!Transfer->UsbDevice->DeviceAddress){
         return STATUS_INVALID_PARAMETER;
-    }
-
-
+    }   
+    LouPrint("XhciCommitTransfer()\n");
+    while(1);
     return STATUS_SUCCESS;
 }
 
@@ -451,8 +451,8 @@ LOUSTATUS XhciGetTransferStatus(PUSB_TRANSFER_OBJECT Transfer){
     if(!Transfer->UsbDevice->DeviceAddress){
         return STATUS_INVALID_PARAMETER;
     }
-
-
+    LouPrint("XhciGetTransferStatus()\n");
+    while(1);
     return STATUS_NO_WORK_DONE;
 }
 
@@ -460,6 +460,7 @@ LOUSTATUS XhciCleanupTransfer(PUSB_TRANSFER_OBJECT Transfer){
     if(!Transfer->UsbDevice->DeviceAddress){
         return STATUS_INVALID_PARAMETER;
     }
-
+    LouPrint("XhciCleanupTransfer()\n");
+    while(1);
     return STATUS_SUCCESS;
 }

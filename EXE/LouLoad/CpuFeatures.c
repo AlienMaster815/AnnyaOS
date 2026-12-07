@@ -59,6 +59,17 @@ static BOOLEAN IsNxSupported(){
     return Edx & (1 << 11) ? true : false;
 }
 
+static BOOLEAN BiosDisabledNx(){
+    unsigned int Eax = 0, Ebx = 0, Ecx = 0, Edx = 0;
+    cpuid(0, &Eax, &Ebx, &Ecx, &Edx);
+    if((Ebx == 0x756E6547) && (Edx == 0x49656E69) && (Ecx == 0x6C65746E)){
+        if(LouKeReadMsr(0x000001A0) & (1ULL << 34)){
+            return true;
+        } 
+    }
+    return false;
+}
+
 void LoaderGetCpuFeatures(PLOADER_INFORMATION Info){
 
     Info->LoaderCpuFeatures = 0;
@@ -66,7 +77,7 @@ void LoaderGetCpuFeatures(PLOADER_INFORMATION Info){
     Info->LoaderCpuFeatures |= IsNxSupported() ? LOADER_CPU_FEATURES_NX : 0; 
 
 
-    if(Info->LoaderCpuFeatures & LOADER_CPU_FEATURES_NX){
+    if((Info->LoaderCpuFeatures & LOADER_CPU_FEATURES_NX) && (!BiosDisabledNx())){
         uint64_t MsrData = LouKeReadMsr(0xC0000080);
         MsrData |= (1ULL << 11);
         LouKeWriteMsr(0xC0000080, MsrData);

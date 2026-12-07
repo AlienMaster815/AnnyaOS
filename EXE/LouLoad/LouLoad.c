@@ -109,8 +109,7 @@ void ApInitializeGdt();
 
 LOUSTATUS LouLoadStartLoader(
     UINT64  LimineData
-){
-  
+){  
     PLOADER_INFORMATION pLoaderData = (PLOADER_INFORMATION)LimineData;
     
     memcpy(&LoaderData, pLoaderData, sizeof(LOADER_INFORMATION));    

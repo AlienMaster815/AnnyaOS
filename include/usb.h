@@ -10,6 +10,25 @@ extern "C" {
 
 struct _USB_HCD_OBJECT;
 
+typedef struct PACKED _USB_DEVICE_DESCRIPTOR{
+    UINT8       Length;
+    UINT8       DescriptorType;
+    UINT16      BcdUsb;
+    UINT8       DeviceClass;
+    UINT8       DeviceSubClass;
+    UINT8       DeviceProtocol;
+    UINT8       MaxPacketSize;
+    UINT16      VendorID;
+    UINT16      ProductID;
+    UINT16      BcdDevice;
+    UINT8       VendorIndex;
+    UINT8       ProductIndex;
+    UINT8       SerialNumberIndex;
+    UINT8       ConfigCount;
+}USB_DEVICE_DESCRIPTOR, * PUSB_DEVICE_DESCRIPTOR;
+
+
+
 #ifndef _USER_MODE_CODE_
 
 
@@ -165,7 +184,7 @@ typedef struct _USB_HCD_OBJECT{
 
 #define USB_DEVREQ_REQUEST_GET_STATUS           0
 #define USB_DEVREQ_REQUEST_CLEAR_FEATURE        1
-#define USB_DEVREQ_REQEUST_SET_FEATURE          3
+#define USB_DEVREQ_REQUEST_SET_FEATURE          3
 #define USB_DEVREQ_REQUEST_SET_ADDRESS          5
 #define USB_DEVREQ_REQUEST_GET_DESCRIPTOR       6
 #define USB_DEVREQ_REQUEST_SET_DESCRIPTOR       7
@@ -174,6 +193,20 @@ typedef struct _USB_HCD_OBJECT{
 #define USB_DEVREQ_REQUEST_GET_INTERFACE        10
 #define USB_DEVREQ_REQUEST_SET_INTERFACE        11
 #define USB_DEVREQ_REQUEST_SYNC_FRAME           12
+
+#define USB_FEATURE_RECIPIENT_ENDPOINT              0
+#define USB_FEATURE_RECIPIENT_DEVICE1               1
+#define USB_FEATURE_RECIPIENT_DEVICE2               2
+
+#define USB_FEATURE_SELECTOR_ENDPOINT_HALT          0
+#define USB_FEATURE_SELECTOR_DEVICE_REMOTE_WAKEUP   1
+#define USB_FEATURE_SELECTOR_TEST_MODE              2
+
+#define USB_TEST_SELECTOR_TEST_J                    0x01
+#define USB_TEST_SELECTOR_TEST_K                    0x02
+#define USB_TEST_SELECTOR_TEST_SE0_NAK              0x03
+#define USB_TEST_SELECTOR_TEST_PACKET               0x04
+#define USB_TEST_SELECTOR_TEST_FORCE_ENABLE         0x05
 
 typedef enum{
     USB_TRANSFER_OBJECT_UNKOWN = 0,
@@ -209,6 +242,8 @@ DRIVER_IMPORT SIZE UsbCoreGetEndpointDeviceAddress(PUSB_ENDPOINT_OBJECT Endpoint
 DRIVER_IMPORT UINT8 UsbCoreGetEndpointsPipeType(PUSB_ENDPOINT_OBJECT Endpoint);
 DRIVER_IMPORT ULONG UsbCoreGetPortFromEndpoint(PUSB_ENDPOINT_OBJECT EndpointObject);
 
+
+
 #else 
 
 SIZE UsbCoreGetEndpointId(PUSB_ENDPOINT_OBJECT EndpointObject);
@@ -217,6 +252,7 @@ PUSB_DEVICE_OBJECT UsbCoreGetDeviceFromEndpoint(PUSB_ENDPOINT_OBJECT EndpointObj
 
 DRIVER_EXPORT LOUSTATUS UsbCoreCreateHcdObject(PPCI_DEVICE_OBJECT PDEV, ULONG Flags, PVOID PrivateData, PLOUSINE_DMA_DEVICE DmaDevice, PUSB_HCD_OPERATIONS Operations);
 DRIVER_EXPORT LOUSTATUS UsbCoreDeviceRequestSetAddress(PUSB_DEVICE_OBJECT UsbDevice, UINT8 Address);
+DRIVER_EXPORT LOUSTATUS UsbCoreDeviceRequestGetDescriptor(PUSB_DEVICE_OBJECT UsbDevice, UINT8 DescriptorType, UINT8 DescriptorIndex, UINT16 LanguageID, UINT16 DescriptorLength, PVOID Data);
 
 #endif
 
