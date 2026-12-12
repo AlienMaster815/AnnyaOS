@@ -131,6 +131,7 @@ LOUAPI void SetWinIRQL(UINT8 Irql);
 LOUAPI LouKIRQL GetWinIRQL();
 
 UINT64 PsmProcessScedualManagerObject::PsmSchedual(UINT64 IrqState){
+    ApicHalSignalCoreLeftQuiescentState();
     while(AtomicLockLocked(&ProcLock.Lock));
     LouKeAtomicIncrement(&ProcRef);
 

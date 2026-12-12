@@ -185,6 +185,7 @@ DRIVER_IMPORT void ApicHalConfigureYeildExecution();
 
 DRIVER_IMPORT LOUSTATUS ApicHalMaskIoApicRedirectionEntry(PAPIC_DEVICE_OBJECT IoApic, UINT8 Entry, BOOLEAN Mask);
 
+DRIVER_IMPORT void ApicHalSignalCoreLeftQuiescentState();
 
 #endif 
 #endif

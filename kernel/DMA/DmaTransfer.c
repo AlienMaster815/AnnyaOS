@@ -47,7 +47,6 @@ PLOUSINE_DMA_TRANSFER LouKeCreateDmaTransfer(PLOUSINE_DMA_DEVICE DmaDevice, SIZE
         NewTransfer->StandardTransfer.DmaSize = AllocationSize;
     }
     NewTransfer->DmaDevice = DmaDevice;
-    NewTransfer->DmaDone = 0;
     return NewTransfer;
 
 _DMA_ALLOCATION_ERROR:
@@ -83,26 +82,7 @@ KERNEL_EXPORT LOUSTATUS LouKeSetupDmaTransferFence(PLOUSINE_DMA_TRANSFER Transfe
     if(!Transfer){
         return STATUS_INVALID_PARAMETER;
     }
-    MutexLock(&Transfer->DmaFence.DmaFenceFence);
-    MutexLock(&Transfer->DmaFence.DmaFence);
-    Transfer->DmaFence.Wait = Wait;
-    Transfer->DmaFence.Thread = LouKeGetCurrentThreadHandle();
-    return STATUS_SUCCESS;
-}
-
-void _LouKeDmaSignalDmaFence(PLOUSINE_DMA_FENCE Fence){
-    MutexSynchronizeNoBlocking(&Fence->DmaFence); //yeild till the fence is ready
-    PLOUSINE_DMA_TRANSFER Transfer = CONTAINER_OF(Fence, LOUSINE_DMA_TRANSFER, DmaFence);
-    Transfer->DmaDone = true;
-    LouKeMemoryBarrier();
-    LouKeUnblockThread(Fence->Thread);
-}
-
-
-
-LOUSTATUS _LouKeDmaSignalDmaFenceDelayedWork(PVOID Data){
-    _LouKeDmaSignalDmaFence((PLOUSINE_DMA_FENCE)Data);
-    return STATUS_SUCCESS;
+    return LouKeInitializeEventObject(&Transfer->DmaFence.FenceEvent, Wait, 0x00);
 }
 
 KERNEL_EXPORT
@@ -110,34 +90,24 @@ void
 LouKeDmaSignalDmaFence(
     PLOUSINE_DMA_FENCE Fence
 ){
-    LouKeLouQInitializeWork(&Fence->SignalWork, _LouKeDmaSignalDmaFenceDelayedWork, (PVOID)Fence);
-    LouKeQueueWork(&Fence->SignalWork);
+    if(!Fence){
+        return;
+    }
+    LouKeSignalEventObject(&Fence->FenceEvent);
 }
 
 KERNEL_EXPORT LOUSTATUS LouKeFenceDmaTransfer(PLOUSINE_DMA_TRANSFER Transfer){
-    SIZE    CurrentTSC;
-    SIZE    TscFrequency;
-    SIZE    Expiration;
-    SIZE    Wait = (SIZE)Transfer->DmaFence.Wait;
-    LouKIRQL Irql;
-    LouKeRaiseIrql(HIGH_LEVEL, &Irql);
-    CurrentTSC = read_tsc();
-    TscFrequency = GetTscMaster() / 1000;
-    Expiration = CurrentTSC + (Wait * TscFrequency);
-    LouKeThreadSleepNoYield(Wait);
-    MutexUnlock(&Transfer->DmaFence.DmaFence);
-    LouKeYieldExecution();
-    LouKeLowerIrql(Irql);
-    CurrentTSC = read_tsc();
-    return (CurrentTSC >= Expiration) ? STATUS_TIMEOUT : STATUS_SUCCESS;
+    if(!Transfer){
+        return STATUS_INVALID_PARAMETER;
+    }
+    return LouKeFenceEventObject(&Transfer->DmaFence.FenceEvent);
 }
 
 KERNEL_EXPORT LOUSTATUS LouKeFinishDmaTransferFence(PLOUSINE_DMA_TRANSFER Transfer){
     if(!Transfer){
         return STATUS_INVALID_PARAMETER;
     }
-    MutexUnlock(&Transfer->DmaFence.DmaFenceFence);
-    return STATUS_SUCCESS;
+    return LouKeDeInitializeEventObject(&Transfer->DmaFence.FenceEvent);
 }
 
 

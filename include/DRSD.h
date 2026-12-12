@@ -1123,6 +1123,214 @@ typedef struct _DRSD_ARG_BUILD_PAGING_BUFFER_MAP_APERTURE_SEGMENT{
     ULONG                       MdlOffset;
 }DRSD_ARG_BUILD_PAGING_BUFFER_MAP_APERTURE_SEGMENT, * PDRSD_ARG_BUILD_PAGING_BUFFER_MAP_APERTURE_SEGMENT;
 
+typedef struct _DRSD_ARG_BUILD_PAGING_BUFFER_UNMAP_APERTURE_SEGMENT{
+    HANDLE              Device;
+    HANDLE              Allocation;
+    UINT                SegmentID;
+    SIZE                OffsetInPages;
+    SIZE                NumberOfPages;
+    PHYSICAL_ADDRESS    DumbyPage;
+}DRSD_ARG_BUILD_PAGING_BUFFER_UNMAP_APERTURE_SEGMENT, * PDRSD_ARG_BUILD_PAGING_BUFFER_UNMAP_APERTURE_SEGMENT;
+
+typedef struct _DRSD_ARG_BUILD_PAGING_BUFFER_SPECIAL_LOCK_TRANSFER{
+    HANDLE                  Allocation;
+    UINT                    TransferOffset;
+    SIZE                    TransferSize;
+    struct{
+        UINT                SegmentID;
+        union{
+            LARGE_INTEGER   SegmentAddress;
+            PMDL            Mdl;
+        };
+    }                       Source;
+    struct{
+        UINT                SegmentID;
+        union{
+            LARGE_INTEGER   SegmentAddress;
+            PMDL            Mdl;
+        };  
+    }                       Destination;
+    DRSD_TRANSFER_FLAGS     Flags;
+    UINT                    SwizzlingRangeId;
+    UINT                    SwizzlingRangeData;
+}DRSD_ARG_BUILD_PAGING_BUFFER_SPECIAL_LOCK_TRANSFER, * PDRSD_ARG_BUILD_PAGING_BUFFER_SPECIAL_LOCK_TRANSFER;
+
+typedef struct _DRSD_ARG_BUILD_PAGING_BUFFER_INIT_CONTEXT_RESOURCE{
+    HANDLE                  Allocation;
+    struct{
+        UINT                SegmentID;
+        union{
+            LARGE_INTEGER   SegmentAddress;
+            PMDL            Mdl;
+        };
+    }                       Destination;
+}DRSD_ARG_BUILD_PAGING_BUFFER_INIT_CONTEXT_RESOURCE, * PDRSD_ARG_BUILD_PAGING_BUFFER_INIT_CONTEXT_RESOURCE;
+
+typedef enum{
+    DRSD_MEMORY_TRANSFER_LOCAL_TO_SYSTEM = 0,
+    DRSD_MEMORY_TRANSFER_SYSTEM_TO_LOCAL,
+    DRSD_MEMORY_TRANSFER_LOCAL_TO_LOCAL,
+}DRSD_MEMORY_TRANSFER_DIRECTION;
+
+typedef struct _DRSD_TRANSFER_VIRTUAL_FLAGS{
+    union{
+        struct{
+            UINT    Src64KbPages    :   1;
+            UINT    Dst64KbPages    :   1;
+            UINT    Reserved        :   30;
+        };
+        UINT        Flags;
+    };
+}DRSD_TRANSFER_VIRTUAL_FLAGS, * PDRSD_TRANSFER_VIRTUAL_FLAGS;
+
+typedef struct _DRSD_BUILD_PAGING_BUFFER_TRANSFER_VIRTUAL{
+    HANDLE                          Allocation;
+    UINT64                          AllocationOffsetInBytes;
+    UINT64                          TransferSizeInBytes;
+    D3DGPU_VIRTUAL_ADDRESS          SourceVirtualAddress;
+    D3DGPU_VIRTUAL_ADDRESS          DestinationVirtualAddress;
+    D3DGPU_VIRTUAL_ADDRESS          SourcePageTable;
+    DRSD_MEMORY_TRANSFER_DIRECTION  TransferDirection;
+    DRSD_TRANSFER_VIRTUAL_FLAGS     Flags;
+    D3DGPU_VIRTUAL_ADDRESS          DestinationPageTable;
+}DRSD_BUILD_PAGING_BUFFER_TRANSFER_VIRTUAL, * PDRSD_BUILD_PAGING_BUFFER_TRANSFER_VIRTUAL;
+
+typedef struct _DRSD_BUILD_PAGING_BUFFER_FILL_VIRTUAL{
+    HANDLE                  Allocation;
+    UINT64                  AllocationOffsetInBytes;
+    UINT64                  FillSizeInBytes;
+    UINT                    FillPattern;
+    D3DGPU_VIRTUAL_ADDRESS  DestinationVirtualAddress;
+}DRSD_BUILD_PAGING_BUFFER_FILL_VIRTUAL, * PDRSD_BUILD_PAGING_BUFFER_FILL_VIRTUAL;
+
+typedef struct _D3DGPU_PHYSICAL_ADDRESS{
+    UINT    SegmentID;
+    UINT    Padding;
+    UINT64  SegmentOffset;
+}D3DGPU_PHYSICAL_ADDRESS, * PD3DGPU_PHYSICAL_ADDRESS;
+
+typedef struct _DRSD_PAGE_TABLE_UPDATE_ADDRESS{
+    union{
+        PVOID                   CpuVirtualAddress;
+        D3DGPU_PHYSICAL_ADDRESS GpuPhysical;
+        D3DGPU_VIRTUAL_ADDRESS  GpuVirtual;
+    };
+}DRSD_PAGE_TABLE_UPDATE_ADDRESS, * PDRSD_PAGE_TABLE_UPDATE_ADDRESS;
+
+typedef struct _DRSD_PTE{
+    union{
+        struct{
+            ULONGLONG   Valid                   :   1;
+            ULONGLONG   Zero                    :   1;
+            ULONGLONG   CacheCoherent           :   1;
+            ULONGLONG   ReadOnly                :   1;
+            ULONGLONG   NoExecute               :   1;
+            ULONGLONG   Segment                 :   5;
+            ULONGLONG   LarePage                :   1;
+            ULONGLONG   PhyscialAdapterIndex    :   6;
+            ULONGLONG   PageTableSize           :   2;
+            ULONGLONG   SystemReserved0         :   1;
+            ULONGLONG   BlockAccessMode         :   2;
+            ULONGLONG   Reserved                :   42;
+        };
+        ULONGLONG       Flags;
+    };
+    union{
+        ULONGLONG       PageAddress;
+        ULONGLONG       PageTableAddress;
+    };
+}DRSD_PTE, * PDRSD_PTE;
+
+typedef struct _DRSD_UPDATE_PAGE_TABLE_FLAGS{
+    UINT    Repeat          :   1;
+    UINT    InitialUpdate   :   1;
+    UINT    NotifyEviction  :   1;
+    UINT    Use64KbPages    :   1;
+    UINT    NativeFence     :   1;
+    UINT    Reserved        :   27;
+}DRSD_UPDATE_PAGE_TABLE_FLAGS, * PDRSD_UPDATE_PAGE_TABLE_FLAGS;
+
+typedef enum{
+    DRSD_PAGE_TABLE_UPDATE_CPU_VIRTUAL = 0,
+    DRSD_PAGE_TABLE_UPDATE_GPU_VIRTUAL,   
+    DRSD_PAGE_TABLE_UPDATE_GPU_PHYSICAL,
+}DRSD_PAGE_TABLE_UPDATE_MODE;
+
+typedef struct _DRSD_BUILD_PAGING_BUFFER_UPDATE_PAGE_TABLE{
+    UINT                            PageTableLevel;
+    HANDLE                          Allocation;
+    DRSD_PAGE_TABLE_UPDATE_ADDRESS  PageTableAddress;
+    PDRSD_PTE                       PageTableEnties;
+    UINT                            StartIndex;
+    UINT                            NumPageTableEntries;
+    UINT                            Reserved0;
+    DRSD_UPDATE_PAGE_TABLE_FLAGS    Flags;
+    UINT64                          DriverProtection;
+    UINT64                          AllocationOffsetInBytes;
+    HANDLE                          Process;
+    DRSD_PAGE_TABLE_UPDATE_MODE     UpdateMode;
+    PDRSD_PTE                       PageTableEnties64Kb;
+    D3DGPU_VIRTUAL_ADDRESS          FirstPteVirtualAddress;
+}DRSD_BUILD_PAGING_BUFFER_UPDATE_PAGE_TABLE, * PDRSD_BUILD_PAGING_BUFFER_UPDATE_PAGE_TABLE;
+
+typedef struct _DRSD_BUILD_PAGING_BUFFER_FLUSH_TLB{
+    D3DGPU_PHYSICAL_ADDRESS RootPageTableAddress;
+    HANDLE                  Process;
+    D3DGPU_VIRTUAL_ADDRESS  StartVirtualAddress;
+    D3DGPU_VIRTUAL_ADDRESS  EndVirtualAddress;
+}DRSD_BUILD_PAGING_BUFFER_FLUSH_TLB, * PDRSD_BUILD_PAGING_BUFFER_FLUSH_TLB;
+
+typedef struct _DRSD_BUILD_PAGING_BUFFER_COPY_RANGE{
+    UINT                    NumPageTableEntries;
+    D3DGPU_VIRTUAL_ADDRESS  SrcPageTableAddress;
+    D3DGPU_VIRTUAL_ADDRESS  DstPageTableAddress;
+    UINT                    SrcStartPteIndex;
+    UINT                    DstStartPteIndex;
+}DRSD_BUILD_PAGING_BUFFER_COPY_RANGE, * PDRSD_BUILD_PAGING_BUFFER_COPY_RANGE;
+
+typedef struct _DRSD_BUILD_PAGING_BUFFER_COPY_PAGE_TABLE_ENTRIES{
+    UINT                                    NumRanges;
+    PDRSD_BUILD_PAGING_BUFFER_COPY_RANGE    Ranges;
+}DRSD_BUILD_PAGING_BUFFER_COPY_PAGE_TABLE_ENTRIES, * PDRSD_BUILD_PAGING_BUFFER_COPY_PAGE_TABLE_ENTRIES;
+
+typedef struct _DRSD_BUILD_PAGING_BUFFER_UPDATE_CONTEXT_ALLOCATION{
+    D3DGPU_VIRTUAL_ADDRESS  ContextAllocation;
+    UINT64                  ContextAllocationSize;
+    PVOID                   DriverPrivateData;
+    UINT                    DriverPrivateDataSize;
+}DRSD_BUILD_PAGING_BUFFER_UPDATE_CONTEXT_ALLOCATION, * PDRSD_BUILD_PAGING_BUFFER_UPDATE_CONTEXT_ALLOCATION;
+
+typedef struct _DRSD_BUILD_PAGING_BUFFER_NOTIFY_RESIDENCY{
+    HANDLE                  Allocation;
+    D3DGPU_PHYSICAL_ADDRESS PhysicalAddress;
+    struct{
+        UINT                Resident : 1;
+        UINT                Reserved : 31;
+    };
+}DRSD_BUILD_PAGING_BUFFER_NOTIFY_RESIDENCY, * PDRSD_BUILD_PAGING_BUFFER_NOTIFY_RESIDENCY;
+
+typedef enum{
+    DRSD_KERNEL_SUBMISSION_BUILD_PAGING_BUFFER = 0,
+    DRSD_KERNEL_SUBMISSION_RENDER_GDI,
+    DRSD_KERNEL_SUBMISSION_PRESENT_BLT,
+}DRSD_KERNEL_SUBMISSION_TYPE;
+
+typedef struct _DRSD_ARG_SIGNAL_MONITORED_FENCE{
+    DRSD_KERNEL_SUBMISSION_TYPE KernelSubmissionType;    
+    PVOID                       DmaBuffer;
+    D3DGPU_VIRTUAL_ADDRESS      DmaBufferGpuVirtualAddress;
+    UINT                        DmaSize;
+    PVOID                       DmaBufferPrivateData;
+    UINT                        DmaBufferPrivateDataSize;
+    UINT                        MultipassOffset;
+    D3DGPU_VIRTUAL_ADDRESS      MonitoredFenceGpuVa;
+    UINT64                      MonitoredFenceValue;
+    PVOID                       MonitoredFenceCpuVa;
+    HANDLE                      HwQueue;
+}DRSD_ARG_SIGNAL_MONITORED_FENCE, * PDRSD_ARG_SIGNAL_MONITORED_FENCE;
+
+
+
 typedef struct _DRSD_ARG_BUILD_PAGING_BUFFER{
     PVOID                                                       DmaBuffer;
     UINT                                                        DmaSize;
@@ -1136,7 +1344,18 @@ typedef struct _DRSD_ARG_BUILD_PAGING_BUFFER{
         DRSD_ARG_BUILD_PAGING_BUFFER_READ_PHYSICAL              ReadPhysical;
         DRSD_ARG_BUILD_PAGING_BUFFER_WRITE_PHYSICAL             WritePhysical;  
         DRSD_ARG_BUILD_PAGING_BUFFER_MAP_APERTURE_SEGMENT       MapApertureSegment;
-        //UnmapApertureSegment
+        DRSD_ARG_BUILD_PAGING_BUFFER_UNMAP_APERTURE_SEGMENT     UnmapApertureSegment;
+        DRSD_ARG_BUILD_PAGING_BUFFER_SPECIAL_LOCK_TRANSFER      SpecialLockTransfer;
+        DRSD_ARG_BUILD_PAGING_BUFFER_INIT_CONTEXT_RESOURCE      InitContextResource;
+        DRSD_BUILD_PAGING_BUFFER_TRANSFER_VIRTUAL               TransferVirtual;
+        DRSD_BUILD_PAGING_BUFFER_FILL_VIRTUAL                   FillVirtual;
+        DRSD_BUILD_PAGING_BUFFER_UPDATE_PAGE_TABLE              UpdatePageTable;
+        DRSD_BUILD_PAGING_BUFFER_FLUSH_TLB                      FlushTlb;
+        DRSD_BUILD_PAGING_BUFFER_COPY_PAGE_TABLE_ENTRIES        CopyPageTableEnties;
+        DRSD_BUILD_PAGING_BUFFER_UPDATE_CONTEXT_ALLOCATION      UpdateContextAllocation;
+        DRSD_BUILD_PAGING_BUFFER_NOTIFY_RESIDENCY               NotifyResidency;
+        DRSD_ARG_SIGNAL_MONITORED_FENCE                         SignalMonitoredFence;
+        //MapApertureSegment2
     };
 }DRSD_ARG_BUILD_PAGING_BUFFER, * PDRSD_ARG_BUILD_PAGING_BUFFER;
 

@@ -27,7 +27,7 @@ LOUSTATUS UsbCoreCreateDualDirectionEndpoint(PUSB_PIPE_OBJECT Pipe){
     }   
     InputEndpoint->PipeObject = Pipe;
     InputEndpoint->Direction = USB_ENDPOINT_DIRECTION_IO;
-
+    InputEndpoint->MaxPacketSize = 8;
     PUSB_HCD_OBJECT HcdObject = UsbGetHcdObjectFromEndpoint(InputEndpoint);
     
     if(HcdObject->Operations->HcdCreateEndpoint){
@@ -52,6 +52,7 @@ LOUSTATUS UsbCoreCreateDefaultInEndpoint(PUSB_PIPE_OBJECT Pipe){
     }   
     InputEndpoint->PipeObject = Pipe;
     InputEndpoint->Direction = USB_ENDPOINT_DIRECTION_IN;
+    InputEndpoint->MaxPacketSize = 8;
 
     PUSB_HCD_OBJECT HcdObject = UsbGetHcdObjectFromEndpoint(InputEndpoint);
     
@@ -77,6 +78,7 @@ LOUSTATUS UsbCoreCreateDefaultOutEndpoint(PUSB_PIPE_OBJECT Pipe){
     }   
     OutputEndpoint->PipeObject = Pipe;
     OutputEndpoint->Direction = USB_ENDPOINT_DIRECTION_OUT;
+    OutputEndpoint->MaxPacketSize = 8;
 
 
     PUSB_HCD_OBJECT HcdObject = UsbGetHcdObjectFromEndpoint(OutputEndpoint);
@@ -90,4 +92,30 @@ LOUSTATUS UsbCoreCreateDefaultOutEndpoint(PUSB_PIPE_OBJECT Pipe){
     }
     LouPrint("UsbCoreCreateDefaultOutEndpoint():STATUS_SUCCESS\n");
     return STATUS_SUCCESS;
+}
+
+LOUSTATUS
+UsbCoreChangeEndpointPacketSize(
+    PUSB_ENDPOINT_OBJECT    Endpoint,
+    SIZE                    PacketSize
+){
+    if((!Endpoint) || (!PacketSize)){
+        return STATUS_INVALID_PARAMETER;
+    }
+    return Endpoint->PipeObject->UsbDevice->Hcd->Operations->HcdChangeEndpointPacketSize(Endpoint, PacketSize);
+}
+
+LOUSTATUS UsbCoreChangeDevicesControlEndpointPacketSize(
+    PUSB_DEVICE_OBJECT  UsbDevice,
+    SIZE                PacketSize
+){
+    if(!UsbDevice){
+        return STATUS_INVALID_PARAMETER;
+    }
+    PUSB_PIPE_OBJECT Pipe = &UsbDevice->DefaultControlPipe;
+    PUSB_ENDPOINT_OBJECT ControlEndpoint = Pipe->EndpointObject[USB_PIPE_FLAGS_IOFLAG_TO_VECTOR(USB_PIPE_FLAGS_HAS_INPUT)];
+    if(!ControlEndpoint){
+        return STATUS_UNSUCCESSFUL;
+    }   
+    return UsbCoreChangeEndpointPacketSize(ControlEndpoint, PacketSize);
 }

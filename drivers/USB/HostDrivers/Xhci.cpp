@@ -1,5 +1,24 @@
 #include "Xhci.h"
 
+RHPORT_STATUS XhciGetHcdRhPortStatus(PUSB_HCD_OBJECT HcdObject, UINT32 Port);
+SIZE XhciGetHcdRhPortCount(PUSB_HCD_OBJECT HcdObject);
+
+static SIZE XhciGetDci(PXHCI_DEVICE_PRIVATE_DATA PrivateData, PUSB_PIPE_OBJECT Pipe, BOOLEAN In){
+    UINT8 EndpointID = UsbCoreGetPipeId(Pipe);
+    if(!EndpointID){
+        return 1;
+    }else if(Pipe->PipeFlags & USB_PIPE_FLAGS_HAS_DUAL_DIRECTION){
+        In = true;
+    }
+    return ((EndpointID * 2) + (In ? 1 : 0)); 
+}
+
+static PXHCI_RING_MANAGER XhciGetRingManager(PXHCI_DEVICE_PRIVATE_DATA PrivateData, PUSB_PIPE_OBJECT Pipe, BOOLEAN In){
+    return &PrivateData->TransferRing[(XhciGetDci(PrivateData, Pipe, In) - 1)]; 
+}
+
+
+
 static LOUSTATUS _XhciStopHcdDevice(PUSB_HCD_OBJECT HcdDevice){
     PXHCI_DEVICE XhciDevice = (PXHCI_DEVICE)HcdDevice->HcdPrivateData;
     UINT32 UsbCommand = XhciDevice->OperationalRegisters->UsbCommand;    
@@ -14,6 +33,35 @@ static LOUSTATUS _XhciStopHcdDevice(PUSB_HCD_OBJECT HcdDevice){
     );
 }
 
+
+LOUSTATUS XhciDelayedinterruptHandler(PVOID Data){
+    PXHCI_DEVICE XhciDevice = (PXHCI_DEVICE)(UINT8*)Data;
+    TRB_RING_HANDLE EventHandle;
+    while(XhciGetNextEventTrb(XhciDevice, &EventHandle) == STATUS_SUCCESS){
+        XhciParseEventWaitorList(XhciDevice, &EventHandle);
+        if(((EventHandle.Trb->DWord[3] >> XHCI_EVENT_DATA_TRB_TRB_TYPE_SHIFT) & XHCI_EVENT_DATA_TRB_TRB_TYPE_MASK) == 34){
+            UINT8 Port = ((EventHandle.Trb->DWord[0] >> 24) & 0xFF) - 1;
+            if(Port >= XhciGetHcdRhPortCount(XhciDevice->HcdDevice)){
+                continue;
+            }
+            PULONG PortScReg = (PULONG)LouKeCastToUnalignedPointer(
+                (PVOID)&XhciDevice->OperationalRegisters->Ports[Port].PortStatusControl
+            );
+            ULONG PortSc = *PortScReg;
+            *PortScReg = (PortSc & XHCI_PORTSC_PRESERVE_MASK) | (PortSc & XHCI_PORTSC_CHANGE_MASK);
+            if(PortSc & XHCI_PORTSC_CSC){
+                RHPORT_STATUS Status = XhciGetHcdRhPortStatus(XhciDevice->HcdDevice, Port);
+                if(Status == RHPORT_STATUS_NO_DEVICE){
+                    UsbCoreRootHubPortDisconnectHotplugEvent(XhciDevice->HcdDevice, Port);
+                }else if(Status != RHPORT_STATUS_RUNNING){
+                    UsbCoreRootHubPortConnectHotplugEvent(XhciDevice->HcdDevice, Port);
+                }
+            }
+        }
+    }
+    return STATUS_SUCCESS;
+}
+
 LOUSTATUS XhciInterruptHandler(UINT64 Data){
     //TODO Expand on this to be more usefull
     PXHCI_DEVICE XhciDevice = (PXHCI_DEVICE)(UINT8*)Data;
@@ -21,8 +69,12 @@ LOUSTATUS XhciInterruptHandler(UINT64 Data){
     if(!(UsbStatus & XHCI_USBSTS_EINT)){
         return STATUS_SUCCESS;
     }
+
+    LouKeLouQInitializeWork(&XhciDevice->EventChainWork, XhciDelayedinterruptHandler, (PVOID)XhciDevice);
+    UsbCoreQueueWork(&XhciDevice->EventChainWork);
+
     PXHCI_RUNTIME_REGISTERS Runtime = XhciDevice->RuntimeRegisters;
-    Runtime->Irqx[0].Iman = 1;
+    Runtime->Irqx[0].Iman = 0x03;
     UsbStatus = XHCI_USBSTS_EINT;
     XhciDevice->OperationalRegisters->UsbStatus = UsbStatus;
     return STATUS_SUCCESS;
@@ -33,11 +85,12 @@ LOUSTATUS XhciResetHcdDevice(PUSB_HCD_OBJECT HcdDevice){
     LOUSTATUS Status = _XhciStopHcdDevice(HcdDevice);
     if(Status != STATUS_SUCCESS){
         LouPrint("XhciResetHcdDevice():Unable To Stop The HCD\n");
-        while(1);
+        return Status;
     }
     PXHCI_DEVICE XhciDevice = (PXHCI_DEVICE)HcdDevice->HcdPrivateData;
     UINT32 Tmp32;
     UINT32 UsbCommand = XhciDevice->OperationalRegisters->UsbCommand;
+    XhciDevice->HcdDevice = HcdDevice;
     UsbCommand |= XHCI_USBCMD_HCRST;
     XhciDevice->OperationalRegisters->UsbCommand = UsbCommand;
     sleep(2);
@@ -49,7 +102,7 @@ LOUSTATUS XhciResetHcdDevice(PUSB_HCD_OBJECT HcdDevice){
     );
     if(Status != STATUS_SUCCESS){
         LouPrint("XhciResetHcdDevice():Unable To Reset HCD\n");
-        while(1);
+        return Status;
     }
     Status = LouKeWaitForUlongRegisterConditionMs(
         (PULONG)LouKeCastToUnalignedPointer((PVOID)&XhciDevice->OperationalRegisters->UsbStatus),
@@ -59,17 +112,17 @@ LOUSTATUS XhciResetHcdDevice(PUSB_HCD_OBJECT HcdDevice){
     );
     if(Status != STATUS_SUCCESS){
         LouPrint("XhciResetHcdDevice():Unable To Reset HCD\n");
-        while(1);
+        return Status;
     }
     Status = XhciResetCommandRing(XhciDevice);
     if(Status != STATUS_SUCCESS){
         LouPrint("XhciResetHcdDevice():Unable To Reset Command Ring\n");
-        while(1);
+        return Status;
     }
     Status = XhciResetEventRing(XhciDevice);
     if(Status != STATUS_SUCCESS){
         LouPrint("XhciResetHcdDevice():Unable To Reset Event Ring\n");
-        while(1);
+        return Status;
     }
     Tmp32 = XhciDevice->OperationalRegisters->Config;
     Tmp32 &= ~(XHCI_CONFIG_MAX_SLOTS_EN);
@@ -120,18 +173,22 @@ LOUSTATUS XhciStartHcdDevice(PUSB_HCD_OBJECT HcdObject){
     );
     if(Status != STATUS_SUCCESS){
         LouPrint("XHCI.SYS:XhciStartHcdDevice():Failed To Start Controller\n");
-        while(1);
+        return Status;
     }
 
     LouPrint("XHCI.SYS:XhciStartHcdDevice():STATUS_SUCCESS\n");
     return STATUS_SUCCESS;
 }
 
-LOUSTATUS XhciStopHcdDevice(PUSB_HCD_OBJECT HcdObject){
+LOUSTATUS XhciStopHcdDevice(PUSB_HCD_OBJECT HcdDevice){
     LouPrint("XHCI.SYS:XhciStopHcdDevice()\n");
-    while(1);
+    LOUSTATUS Status = _XhciStopHcdDevice(HcdDevice);
+    if(Status != STATUS_SUCCESS){
+        LouPrint("XhciStopHcdDevice():Unable To Stop The HCD\n");
+        return Status;
+    }
     LouPrint("XHCI.SYS:XhciStopHcdDevice():STATUS_SUCCESS\n");
-    return STATUS_SUCCESS;
+    return STATUS_SUCCESS;    
 }
 
 LOUSTATUS XhciHcdCreateEndpoint(PUSB_HCD_OBJECT HcdObject, PUSB_ENDPOINT_OBJECT NewEndpoint){
@@ -144,12 +201,139 @@ LOUSTATUS XhciHcdCreateEndpoint(PUSB_HCD_OBJECT HcdObject, PUSB_ENDPOINT_OBJECT 
         return STATUS_SUCCESS;
     }
 
+    PXHCI_DEVICE XhciDevice = (PXHCI_DEVICE)HcdObject->HcdPrivateData;
+    PUSB_PIPE_OBJECT Pipe = NewEndpoint->PipeObject;
+    PUSB_DEVICE_OBJECT UsbDevice = Pipe->UsbDevice;
+    PXHCI_DEVICE_PRIVATE_DATA DevPrivateData = (PXHCI_DEVICE_PRIVATE_DATA)UsbDevice->HcdPrivateData;
 
+    BOOLEAN In = (USB_PIPE_FLAGS_GET_INOUT(Pipe->PipeFlags) & USB_PIPE_FLAGS_HAS_INPUT) ? true : false;
+    SIZE Dci = XhciGetDci(DevPrivateData, Pipe, In);
 
-    LouPrint("XHCI.SYS:XhciHcdCreateEndpoint()\n");
-    while(1);
+    PXHCI_RING_MANAGER NewRingManager = XhciGetRingManager(DevPrivateData, Pipe, In);
+    LOUSTATUS Status = XhciInitializeTransferRingManager(XhciDevice, NewRingManager);
+    if(Status != STATUS_SUCCESS){
+        LouPrint("XhciHcdCreateEndpoint():Unable To Initialize Transfer Ring\n");
+        return Status;
+    }
+
+    SIZE CtxSize = DevPrivateData->ContextSize;
+    memset(DevPrivateData->SlotContextInData, 0, CtxSize * 33);
+
+    UINT32* InputCtrlCtx = (UINT32*)((UINT8*)DevPrivateData->SlotContextInData);
+    UINT32* SlotCtx      = (UINT32*)((UINT8*)DevPrivateData->SlotContextInData + (1 * CtxSize));
+    UINT32* EpContext    = (UINT32*)((UINT8*)DevPrivateData->SlotContextInData + ((Dci + 1) * CtxSize));
+
+    InputCtrlCtx[0] = 0;
+    InputCtrlCtx[1] = (1 << 0) | (1 << Dci);
+
+    UINT32* OutSlotCtx = (UINT32*)DevPrivateData->SlotContextOutData;
+    memcpy(SlotCtx, OutSlotCtx, sizeof(UINT32) * 8);
+
+    UINT32 CurrentEntries = (SlotCtx[0] >> 27) & 0x1F;
+    if(Dci > CurrentEntries){
+        SlotCtx[0] = (SlotCtx[0] & ~(0x1F << 27)) | ((UINT32)Dci << 27);
+    }
+
+    UINT32 MaxPacketSize = (UINT32)(NewEndpoint->MaxPacketSize);
+    UINT32 MaxBurst = 0;
+    UINT32 EpType = 0;
+    UINT32 CErr = 3;
+    UINT32 Interval = 0;
+    UINT32 AvgTrbLen = 0;
+    UINT32 MaxEsitPayload = 0;
+
+    UINT8 PipeType = USB_PIPE_FLAGS_GET_TYPE(Pipe->PipeFlags);
+    if((Pipe->PipeFlags & USB_PIPE_FLAGS_HAS_DUAL_DIRECTION) || (PipeType == USB_PIPE_TYPE_CONTROL)){
+        EpType = 4;
+        AvgTrbLen = 8;
+    }else{
+        switch(PipeType){
+            case USB_PIPE_TYPE_ISOCH:
+                EpType = In ? 5 : 1;
+                CErr = 0;
+                Interval = 1;
+                MaxEsitPayload = MaxPacketSize * (MaxBurst + 1);
+                AvgTrbLen = MaxPacketSize;
+                break;
+            case USB_PIPE_TYPE_BULK:
+                EpType = In ? 6 : 2;
+                AvgTrbLen = 1024;
+                break;
+            case USB_PIPE_TYPE_INTERRUPT:
+                EpType = In ? 7 : 3;
+                Interval = 3;
+                MaxEsitPayload = MaxPacketSize * (MaxBurst + 1);
+                AvgTrbLen = MaxPacketSize;
+                break;
+        }
+    }
+
+    EpContext[0] = (Interval << 16) | (((MaxEsitPayload >> 16) & 0xFF) << 24);
+    EpContext[1] = (MaxPacketSize << 16) | (MaxBurst << 8) | (EpType << 3) | (CErr << 1);
+
+    UINT64 RingPhys = (UINT64)(UINT8*)&NewRingManager->PhysicalRing[0];
+    EpContext[2] = ((UINT32)(RingPhys & UINT32_MAX)) | 1;
+    EpContext[3] = (UINT32)((RingPhys >> 32) & UINT32_MAX);
+    EpContext[4] = AvgTrbLen | ((MaxEsitPayload & 0xFFFF) << 16);
+
+    LouKeMemoryBarrier();
+
+    TRB_RING_HANDLE RingHandle;
+    TRB_RING_HANDLE EventHandle;
+    UINT64 InputCtxPhys = (UINT64)(UINT8*)XhciGetDmaAddress(DevPrivateData->SlotContextInData);
+    UINT32 Slot = DevPrivateData->SlotID;
+
+    MutexLock(&XhciDevice->CommandRingManager.RingLock);
+
+    Status = XhciAllocateCommandTrb(XhciDevice, &RingHandle);
+    if(Status != STATUS_SUCCESS){
+        MutexUnlock(&XhciDevice->CommandRingManager.RingLock);
+        LouPrint("XhciHcdCreateEndpoint():FAILED_ALLOC_TRB\n");
+        return Status;
+    }
+
+    RingHandle.Trb->DWord[0] = (UINT32)(InputCtxPhys & UINT32_MAX);
+    RingHandle.Trb->DWord[1] = (UINT32)((InputCtxPhys >> 32) & UINT32_MAX);
+    RingHandle.Trb->DWord[2] = 0;
+    RingHandle.Trb->DWord[3] = ((Slot & 0xFF) << 24) | (12 << 10) | (RingHandle.TrbCycleBit & 1);
+    XHCI_EVENT_WAITOR Waitor = {0};
+    Status =  XhciQueueEventWaitor(
+        XhciDevice,
+        &Waitor,
+        33,
+        XhciGetDmaAddress(RingHandle.Trb),
+        5000
+    );
+    if(Status != STATUS_SUCCESS){
+        MutexUnlock(&XhciDevice->CommandRingManager.RingLock);
+        LouPrint("XhciHcdCreateEndpoint():Failed To Queue Event Waitor\n");
+        return Status;
+    }
+
+    LouKeMemoryBarrier();
+    XhciDevice->DoorbellRegisters->Doorbell[0] = 0;
+
+    MutexUnlock(&XhciDevice->CommandRingManager.RingLock);
+
+    Status = XhciWaitForEvent(&Waitor);
+    if(Status != STATUS_SUCCESS){
+        XhciDeQueueEventWaitor(XhciDevice, &Waitor);
+        MutexUnlock(&XhciDevice->CommandRingManager.RingLock);
+        LouPrint("XhciHcdCreateEndpoint():NO EVENT\n");
+        return STATUS_TIMEOUT;
+    }
+
+    UINT8 CompletionCode = (Waitor.EventOut.DWord[2] >> 24) & 0xFF;
+    XhciDeQueueEventWaitor(XhciDevice, &Waitor);
+    
+    if(CompletionCode != 1){
+        LouPrint("XhciHcdCreateEndpoint():BAD COMPLETION:%d\n", CompletionCode);
+        return STATUS_UNSUCCESSFUL;
+    }
+
     return STATUS_SUCCESS;
 }
+
 
 LOUSTATUS XhciHcdDestroyEndpoint(PUSB_ENDPOINT_OBJECT Endpoint){
     UINT8 DeviceAddress = UsbCoreGetEndpointDeviceAddress(Endpoint);
@@ -161,16 +345,183 @@ LOUSTATUS XhciHcdDestroyEndpoint(PUSB_ENDPOINT_OBJECT Endpoint){
         return STATUS_SUCCESS;
     }
 
+    PUSB_PIPE_OBJECT Pipe = Endpoint->PipeObject;
+    PUSB_DEVICE_OBJECT UsbDevice = Pipe->UsbDevice;
+    PXHCI_DEVICE XhciDevice = (PXHCI_DEVICE)UsbDevice->Hcd->HcdPrivateData;
+    PXHCI_DEVICE_PRIVATE_DATA DevPrivateData = (PXHCI_DEVICE_PRIVATE_DATA)UsbDevice->HcdPrivateData;
 
+    BOOLEAN In = (USB_PIPE_FLAGS_GET_INOUT(Pipe->PipeFlags) & USB_PIPE_FLAGS_HAS_INPUT) ? true : false;
+    SIZE Dci = XhciGetDci(DevPrivateData, Pipe, In);
 
-    LouPrint("XHCI.SYS:XhciHcdDestroyEndpoint()\n");
-    while(1);
+    SIZE CtxSize = DevPrivateData->ContextSize;
+    memset(DevPrivateData->SlotContextInData, 0, CtxSize * 33);
+
+    UINT32* InputCtrlCtx = (UINT32*)((UINT8*)DevPrivateData->SlotContextInData);
+    UINT32* SlotCtx      = (UINT32*)((UINT8*)DevPrivateData->SlotContextInData + (1 * CtxSize));
+
+    InputCtrlCtx[0] = (1 << Dci);
+    InputCtrlCtx[1] = (1 << 0);
+
+    UINT32* OutSlotCtx = (UINT32*)DevPrivateData->SlotContextOutData;
+    memcpy(SlotCtx, OutSlotCtx, sizeof(UINT32) * 8);
+
+    UINT32 HighestDci = 1;
+    for(SIZE i = 31; i >= 2; i--){
+        if(i == Dci){
+            continue;
+        }
+        UINT32* OutEpCtx = (UINT32*)((UINT8*)DevPrivateData->SlotContextOutData + (i * CtxSize));
+        UINT8 EpState = OutEpCtx[0] & 0x07;
+        if(EpState != 0){
+            HighestDci = (UINT32)i;
+            break;
+        }
+    }
+    SlotCtx[0] = (SlotCtx[0] & ~(0x1F << 27)) | (HighestDci << 27);
+
+    LouKeMemoryBarrier();
+
+    TRB_RING_HANDLE RingHandle;
+    TRB_RING_HANDLE EventHandle;
+    UINT64 InputCtxPhys = (UINT64)(UINT8*)XhciGetDmaAddress(DevPrivateData->SlotContextInData);
+    UINT32 Slot = DevPrivateData->SlotID;
+
+    MutexLock(&XhciDevice->CommandRingManager.RingLock);
+
+    LOUSTATUS Status = XhciAllocateCommandTrb(XhciDevice, &RingHandle);
+    if(Status != STATUS_SUCCESS){
+        MutexUnlock(&XhciDevice->CommandRingManager.RingLock);
+        LouPrint("XhciHcdDestroyEndpoint():FAILED_ALLOC_TRB\n");
+        return Status;
+    }
+
+    RingHandle.Trb->DWord[0] = (UINT32)(InputCtxPhys & UINT32_MAX);
+    RingHandle.Trb->DWord[1] = (UINT32)((InputCtxPhys >> 32) & UINT32_MAX);
+    RingHandle.Trb->DWord[2] = 0;
+    RingHandle.Trb->DWord[3] = ((Slot & 0xFF) << 24) | (12 << 10) | (RingHandle.TrbCycleBit & 1);
+
+    XHCI_EVENT_WAITOR Waitor = {0};
+    Status =  XhciQueueEventWaitor(
+        XhciDevice,
+        &Waitor,
+        33,
+        XhciGetDmaAddress(RingHandle.Trb),
+        5000
+    );
+
+    LouKeMemoryBarrier();
+    XhciDevice->DoorbellRegisters->Doorbell[0] = 0;
+    MutexUnlock(&XhciDevice->CommandRingManager.RingLock);
+
+    Status = XhciWaitForEvent(&Waitor);
+    if(Status != STATUS_SUCCESS){
+        XhciDeQueueEventWaitor(XhciDevice, &Waitor);
+        MutexUnlock(&XhciDevice->CommandRingManager.RingLock);
+        LouPrint("XhciHcdDestroyEndpoint():NO EVENT\n");
+        return STATUS_TIMEOUT;
+    }
+
+    UINT8 CompletionCode = (EventHandle.Trb->DWord[2] >> 24) & 0xFF;
+    XhciDeQueueEventWaitor(XhciDevice, &Waitor); 
+    if(CompletionCode != 1){
+        LouPrint("XhciHcdDestroyEndpoint():BAD COMPLETION:%d\n", CompletionCode);
+        return STATUS_UNSUCCESSFUL;
+    }
+    
+    PXHCI_RING_MANAGER RingManager = XhciGetRingManager(DevPrivateData, Pipe, In);
+    XhciDeInitializeTransferRingManager(XhciDevice, RingManager);
     return STATUS_SUCCESS;
 }
 
 LOUSTATUS XhciHcdChangeEndpointPacketSize(PUSB_ENDPOINT_OBJECT Endpoint, SIZE PacketSize){
-    LouPrint("XHCI.SYS:XhicHcdChangeEndpointPacketSize()\n");
-    while(1);
+    if(!Endpoint || !Endpoint->PipeObject || !Endpoint->PipeObject->UsbDevice){
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    PUSB_PIPE_OBJECT Pipe = Endpoint->PipeObject;
+    PUSB_DEVICE_OBJECT UsbDevice = Pipe->UsbDevice;
+
+    Endpoint->MaxPacketSize = PacketSize;
+
+    UINT8 DeviceAddress = UsbCoreGetEndpointDeviceAddress(Endpoint);
+    if(!DeviceAddress || !UsbDevice->HcdPrivateData){
+        return STATUS_SUCCESS;
+    }
+
+    PXHCI_DEVICE XhciDevice = (PXHCI_DEVICE)UsbDevice->Hcd->HcdPrivateData;
+    PXHCI_DEVICE_PRIVATE_DATA DevPrivateData = (PXHCI_DEVICE_PRIVATE_DATA)UsbDevice->HcdPrivateData;
+
+    BOOLEAN In = (USB_PIPE_FLAGS_GET_INOUT(Pipe->PipeFlags) & USB_PIPE_FLAGS_HAS_INPUT) ? true : false;
+    SIZE Dci = XhciGetDci(DevPrivateData, Pipe, In);
+
+    SIZE CtxSize = DevPrivateData->ContextSize;
+    memset(DevPrivateData->SlotContextInData, 0, CtxSize * 33);
+
+    UINT32* InputCtrlCtx = (UINT32*)((UINT8*)DevPrivateData->SlotContextInData);
+    UINT32* InEpContext  = (UINT32*)((UINT8*)DevPrivateData->SlotContextInData + ((Dci + 1) * CtxSize));
+    UINT32* OutEpContext = (UINT32*)((UINT8*)DevPrivateData->SlotContextOutData + (Dci * CtxSize));
+
+    InputCtrlCtx[0] = 0;
+    InputCtrlCtx[1] = (1 << Dci);
+
+    memcpy(InEpContext, OutEpContext, sizeof(UINT32) * 8);
+
+    UINT32 NewMaxPacket = (UINT32)(PacketSize & 0xFFFF);
+    InEpContext[1] = (InEpContext[1] & 0x0000FFFF) | (NewMaxPacket << 16);
+
+    LouKeMemoryBarrier();
+
+    TRB_RING_HANDLE RingHandle;
+    TRB_RING_HANDLE EventHandle;
+    UINT64 InputCtxPhys = (UINT64)(UINT8*)XhciGetDmaAddress(DevPrivateData->SlotContextInData);
+    UINT32 Slot = DevPrivateData->SlotID;
+
+    MutexLock(&XhciDevice->CommandRingManager.RingLock);
+
+    LOUSTATUS Status = XhciAllocateCommandTrb(XhciDevice, &RingHandle);
+    if(Status != STATUS_SUCCESS){
+        MutexUnlock(&XhciDevice->CommandRingManager.RingLock);
+        LouPrint("XhciHcdChangeEndpointPacketSize():FAILED_ALLOC_TRB\n");
+        return Status;
+    }
+
+    RingHandle.Trb->DWord[0] = (UINT32)(InputCtxPhys & UINT32_MAX);
+    RingHandle.Trb->DWord[1] = (UINT32)((InputCtxPhys >> 32) & UINT32_MAX);
+    RingHandle.Trb->DWord[2] = 0;
+    RingHandle.Trb->DWord[3] = ((Slot & 0xFF) << 24) | (13 << 10) | (RingHandle.TrbCycleBit & 1);
+
+    XHCI_EVENT_WAITOR Waitor = {0};
+    Status =  XhciQueueEventWaitor(
+        XhciDevice,
+        &Waitor,
+        33,
+        XhciGetDmaAddress(RingHandle.Trb),
+        5000
+    );
+    if(Status != STATUS_SUCCESS){
+        MutexUnlock(&XhciDevice->CommandRingManager.RingLock);
+        LouPrint("XhciHcdCreateEndpoint():Failed To Queue Event Waitor\n");
+        return Status;
+    }
+
+    LouKeMemoryBarrier();
+    XhciDevice->DoorbellRegisters->Doorbell[0] = 0;
+    MutexUnlock(&XhciDevice->CommandRingManager.RingLock);
+
+    Status = XhciWaitForEvent(&Waitor);
+    if(Status != STATUS_SUCCESS){
+        XhciDeQueueEventWaitor(XhciDevice, &Waitor);
+        LouPrint("XhciHcdChangeEndpointPacketSize():NO EVENT\n");
+        return STATUS_TIMEOUT;
+    }
+
+    UINT8 CompletionCode = (Waitor.EventOut.DWord[2] >> 24) & 0xFF;
+    XhciDeQueueEventWaitor(XhciDevice, &Waitor);
+
+    if(CompletionCode != 1){
+        LouPrint("XhciHcdChangeEndpointPacketSize():BAD COMPLETION:%d\n", CompletionCode);
+        return STATUS_UNSUCCESSFUL;
+    }
     return STATUS_SUCCESS;
 }
 
@@ -216,21 +567,40 @@ LOUSTATUS XhciResetRhPort(PUSB_HCD_OBJECT HcdObject, UINT32 Port){
     if(!(PortSc & XHCI_PORTSC_CSS)){
         return STATUS_NO_SUCH_DEVICE;
     }
-    PortSc = (PortSc & XHCI_PORTSC_PRESERVE_MASK) | XHCI_PORTSC_PR | XHCI_PORTSC_PRC;
+
+    UINT32 Pls = (PortSc >> XHCI_PORTSC_PLS_SHIFT) & XHCI_PORTSC_PLS_MASK;
+    ULONG ResetBit = XHCI_PORTSC_PR;
+
+    if((Pls == XHCI_PLS_INACTIVE) || (Pls == XHCI_PLS_COMPLIANCE_MODE)){
+        ResetBit = XHCI_PORTSC_WPR;
+    }
+
+    PortSc = (PortSc & XHCI_PORTSC_PRESERVE_MASK) | (PortSc & XHCI_PORTSC_CHANGE_MASK) | ResetBit;
     *PortScReg = PortSc;
 
     LOUSTATUS Status = LouKeWaitForUlongRegisterConditionMs(
         PortScReg,
         5000,
-        XHCI_PORTSC_PR | XHCI_PORTSC_PRC, 
-        XHCI_PORTSC_PRC
+        XHCI_PORTSC_PR | XHCI_PORTSC_WPR,
+        0
     );
     if(Status != STATUS_SUCCESS){
         return Status;
     }
-    *PortScReg = (((*PortScReg) & XHCI_PORTSC_PRESERVE_MASK) | XHCI_PORTSC_PRC);
+
+    PortSc = *PortScReg;
+    ULONG ResetChangeBits = PortSc & (XHCI_PORTSC_PRC | XHCI_PORTSC_WRC);
+    if(ResetChangeBits){
+        *PortScReg = (PortSc & XHCI_PORTSC_PRESERVE_MASK) | ResetChangeBits;
+    }
+
+    if(!(PortSc & XHCI_PORTSC_CSS) || !(PortSc & XHCI_PORTSC_PED)){
+        return STATUS_NO_SUCH_DEVICE;
+    }
+
     return STATUS_SUCCESS;
 }
+
 
 LOUSTATUS XhciStartRhPort(PUSB_HCD_OBJECT HcdObject, UINT32 Port){
     if(Port >= XhciGetHcdRhPortCount(HcdObject)){
@@ -306,6 +676,7 @@ LOUSTATUS XhciStopRhPort(PUSB_HCD_OBJECT HcdObject, UINT32 Port){
     return STATUS_SUCCESS;
 }
 
+
 LOUSTATUS XhciDeviceAllocateAddress(
     PUSB_HCD_OBJECT     HcdObject, 
     PUSB_DEVICE_OBJECT  Device
@@ -314,6 +685,11 @@ LOUSTATUS XhciDeviceAllocateAddress(
     UINT32 Slot;
     SIZE CtxSize = XhciDevice->Capabilities.Context64Byte ? 64 : 32;
     PXHCI_DEVICE_PRIVATE_DATA PrivateData = LouKeMallocType(XHCI_DEVICE_PRIVATE_DATA, KERNEL_GENERIC_MEMORY);
+    if(!PrivateData){
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+    PrivateData->ContextSize = CtxSize;
+
     UINT32 PortSc = XhciDevice->OperationalRegisters->Ports[Device->PortNumber].PortStatusControl;
     UINT32 PortSpeed = (PortSc >> 10) & 0xF;
 
@@ -322,20 +698,33 @@ LOUSTATUS XhciDeviceAllocateAddress(
 
     LOUSTATUS Status = XhciAllocateTransferDmaMemory(XhciDevice, CtxSize * 32, 64, &PrivateData->SlotContextOutData);
     if(Status != STATUS_SUCCESS){
+        LouPrint("XhciDeviceAllocateAddress():Unable To Allocate Slot Out Data\n");
+        LouKeFree(PrivateData);
         return Status;
     }
     Status = XhciAllocateTransferDmaMemory(XhciDevice, CtxSize * 33, 64, &PrivateData->SlotContextInData);
     if(Status != STATUS_SUCCESS){
+        LouPrint("XhciDeviceAllocateAddress():Unable To Allocate Slot In Data\n");
+        XhciFreeTransferDmaMemory(XhciDevice, PrivateData->SlotContextOutData);
+        LouKeFree(PrivateData);
         return Status;
     }
-    Status = XhciInitializeTransferRingManager(XhciDevice, PrivateData);
+    Status = XhciInitializeTransferRingManager(XhciDevice, &PrivateData->TransferRing[0]);
     if(Status != STATUS_SUCCESS){
+        LouPrint("XhciDeviceAllocateAddress():Unable To Initialize Transfer Ring\n");
+        XhciFreeTransferDmaMemory(XhciDevice, PrivateData->SlotContextInData);
+        XhciFreeTransferDmaMemory(XhciDevice, PrivateData->SlotContextOutData);
+        LouKeFree(PrivateData);
         return Status;
     }
     Status = XhciEnableSlot(XhciDevice, &Slot);
     if(Status != STATUS_SUCCESS){
         LouPrint("XhciDeviceAllocateAddress():FAILED_ES\n");
-        while(1);
+        XhciDeInitializeTransferRingManager(XhciDevice, &PrivateData->TransferRing[0]);
+        XhciFreeTransferDmaMemory(XhciDevice, PrivateData->SlotContextInData);
+        XhciFreeTransferDmaMemory(XhciDevice, PrivateData->SlotContextOutData);
+        LouKeFree(PrivateData);
+        return Status;
     }
 
     PrivateData->SlotID = Slot;
@@ -343,7 +732,7 @@ LOUSTATUS XhciDeviceAllocateAddress(
     UINT64* Dcbaa = (UINT64*)(UINT8*)XhciDevice->VirtualDcbaapAddress;
     Dcbaa[Slot] = (UINT64)(UINT8*)XhciGetDmaAddress(PrivateData->SlotContextOutData);
 
-    UINT32* InputCtrlCtx = (UINT32*)((UINT8*)PrivateData->SlotContextInData + (0 * CtxSize));
+    UINT32* InputCtrlCtx = (UINT32*)((UINT8*)PrivateData->SlotContextInData);
     UINT32* SlotCtx      = (UINT32*)((UINT8*)PrivateData->SlotContextInData + (1 * CtxSize));
     UINT32* Ep0Context   = (UINT32*)((UINT8*)PrivateData->SlotContextInData + (2 * CtxSize));
 
@@ -361,10 +750,9 @@ LOUSTATUS XhciDeviceAllocateAddress(
         MaxPacketSize = 512;
     }
 
-    Device->MaxPacketSize = MaxPacketSize;
     Ep0Context[1] = (MaxPacketSize << 16) | (4 << 3) | (3 << 1);
 
-    UINT64 RingPhys = (UINT64)(UINT8*)&PrivateData->TransferRing.PhysicalRing[0];
+    UINT64 RingPhys = (UINT64)(UINT8*)&PrivateData->TransferRing[0].PhysicalRing[0];
     Ep0Context[2] = ((UINT32)(RingPhys & UINT32_MAX)) | 1;
     Ep0Context[3] = (UINT32)((RingPhys >> 32) & UINT32_MAX);
     Ep0Context[4] = 8;
@@ -376,12 +764,15 @@ LOUSTATUS XhciDeviceAllocateAddress(
     UINT64 InputCtxPhys = (UINT64)(UINT8*)XhciGetDmaAddress(PrivateData->SlotContextInData);
 
     MutexLock(&XhciDevice->CommandRingManager.RingLock);
-    MutexLock(&XhciDevice->EventRingManager.RingLock);
 
     Status = XhciAllocateCommandTrb(XhciDevice, &RingHandle);
     if(Status != STATUS_SUCCESS){
         LouPrint("XhciDeviceAllocateAddress():FAILED_ALLOC_TRB\n");
-        while(1);
+        XhciDeInitializeTransferRingManager(XhciDevice, &PrivateData->TransferRing[0]);
+        XhciFreeTransferDmaMemory(XhciDevice, PrivateData->SlotContextInData);
+        XhciFreeTransferDmaMemory(XhciDevice, PrivateData->SlotContextOutData);
+        LouKeFree(PrivateData);
+        return Status;
     }
 
     RingHandle.Trb->DWord[0] = (UINT32)(InputCtxPhys & UINT32_MAX);
@@ -389,78 +780,319 @@ LOUSTATUS XhciDeviceAllocateAddress(
     RingHandle.Trb->DWord[2] = 0;
     RingHandle.Trb->DWord[3] = ((Slot & 0xFF) << 24) | (11 << 10) | (RingHandle.TrbCycleBit & 1);
 
+    XHCI_EVENT_WAITOR Waitor = {0};
+    Status =  XhciQueueEventWaitor(
+        XhciDevice,
+        &Waitor,
+        33,
+        XhciGetDmaAddress(RingHandle.Trb),
+        5000
+    );
+    if(Status != STATUS_SUCCESS){
+        MutexUnlock(&XhciDevice->CommandRingManager.RingLock);
+        LouPrint("XhciHcdCreateEndpoint():Failed To Queue Event Waitor\n");
+        XhciDeInitializeTransferRingManager(XhciDevice, &PrivateData->TransferRing[0]);
+        XhciFreeTransferDmaMemory(XhciDevice, PrivateData->SlotContextInData);
+        XhciFreeTransferDmaMemory(XhciDevice, PrivateData->SlotContextOutData);
+        LouKeFree(PrivateData);
+        return Status;
+    }
+
     LouKeMemoryBarrier();
     XhciDevice->DoorbellRegisters->Doorbell[0] = 0;
 
-_TRY_AGAIN:
-    SIZE Timeout = 5000;
-    Status = XhciGetNextEventTrb(XhciDevice, &EventHandle);
-    while((Status != STATUS_SUCCESS) && (Timeout)){
-        Status = XhciGetNextEventTrb(XhciDevice, &EventHandle);
-        sleep(100);
-        Timeout -= 100;
-    }
+    MutexUnlock(&XhciDevice->CommandRingManager.RingLock);
 
+    Status = XhciWaitForEvent(&Waitor);
     if(Status != STATUS_SUCCESS){
         LouPrint("XhciDeviceAllocateAddress():NO EVENT\n");
-        while(1);
+        XhciDeQueueEventWaitor(XhciDevice, &Waitor);
+        XhciDeInitializeTransferRingManager(XhciDevice, &PrivateData->TransferRing[0]);
+        XhciFreeTransferDmaMemory(XhciDevice, PrivateData->SlotContextInData);
+        XhciFreeTransferDmaMemory(XhciDevice, PrivateData->SlotContextOutData);
+        LouKeFree(PrivateData);
+        return Status;
     }
+        
+    XhciDeQueueEventWaitor(XhciDevice, &Waitor);
 
-    UINT8 TrbType = (EventHandle.Trb->DWord[3] >> 10) & 0x3F;
-    if(TrbType != 33){
-        goto _TRY_AGAIN;
-    }
-
-    UINT8 CompletionCode = (EventHandle.Trb->DWord[2] >> 24) & 0xFF;
+    UINT8 CompletionCode = (Waitor.EventOut.DWord[2] >> 24) & 0xFF;
     if(CompletionCode != 1){
         LouPrint("XhciDeviceAllocateAddress():BAD COMPLETION:%d\n", CompletionCode);
-        while(1);
+        XhciDeInitializeTransferRingManager(XhciDevice, &PrivateData->TransferRing[0]);
+        XhciFreeTransferDmaMemory(XhciDevice, PrivateData->SlotContextInData);
+        XhciFreeTransferDmaMemory(XhciDevice, PrivateData->SlotContextOutData);
+        LouKeFree(PrivateData);
+        return Status;
     }
 
-    MutexUnlock(&XhciDevice->CommandRingManager.RingLock);
-    MutexUnlock(&XhciDevice->EventRingManager.RingLock);
-
     UINT32* OutSlotCtx = (UINT32*)PrivateData->SlotContextOutData;
-    UINT8 AssignedAddress = OutSlotCtx[3] & 0xFF;
-    Device->DeviceAddress = AssignedAddress;
+    Device->DeviceAddress = OutSlotCtx[3] & 0xFF;
 
     return STATUS_SUCCESS;
 }
 
 
+
+static LOUSTATUS XhciAllocateFromTransferBuffer(PXHCI_RING_MANAGER TransferRing, PTRB_RING_HANDLE TmpHandle){
+    SIZE Timeout = 10000;
+    LOUSTATUS Status = STATUS_INSUFFICIENT_RESOURCES;
+    while(Status != STATUS_SUCCESS){
+        Status = XhciAllocateTransferTrb(TransferRing, TmpHandle);
+        if(Status != STATUS_SUCCESS){
+            LouKeThreadSleep(100);
+            Timeout -= 100;
+        }
+        if(!Timeout){
+            return STATUS_FATAL_MEMORY_EXHAUSTION; //this status signifies USB Core the device to trigger a complete reset on the HCD (no loustatus variables at this time reflect a hung device specificaly)
+        }
+    }
+    return STATUS_SUCCESS;
+}
+
+
+static LOUSTATUS XhciPrepControlTransfer(
+    PUSB_TRANSFER_OBJECT    Transfer
+){
+    UINT32* SetupPacket = (UINT32*)Transfer->SetupData;
+    PXHCI_DEVICE_PRIVATE_DATA DevPrivateData = (PXHCI_DEVICE_PRIVATE_DATA)Transfer->UsbDevice->HcdPrivateData;
+    PXHCI_TRANSFER_PRIVATE_DATA PrivateData = (PXHCI_TRANSFER_PRIVATE_DATA)Transfer->HcdPrivateData;
+    PXHCI_RING_MANAGER TransferRing = XhciGetRingManager(DevPrivateData, Transfer->Pipe, (Transfer->TransferFlags & USB_TRANSFER_FLAG_DATA_OUT) ? false : true);
+    TRB_RING_HANDLE TmpData, TmpStatus;
+    LOUSTATUS Status;
+    UINT8 Trt = Transfer->TransferFlags & USB_TRANSFER_FLAG_NO_DATA ? 0 : 1;
+    UINT32 StatusDirection = 1; 
+    if(Trt){
+        Trt = (Transfer->TransferFlags & USB_TRANSFER_FLAG_DATA_OUT) ? 2 : 3; 
+    }
+    if(Trt == 3){
+        StatusDirection = 0;
+    }
+
+    if(Transfer->Transfer->Type == LOUSINE_DMA_TRANSFER_TYPE_SCATTERED){
+        LouPrint("XhciPrepTransfer() ScatterGather\n");
+        while(1);
+    }
+    Status = XhciAllocateFromTransferBuffer(TransferRing, &PrivateData->Trb0);
+    if(Status != STATUS_SUCCESS){
+        return Status;
+    }
+    if(Trt){
+        Status = XhciAllocateFromTransferBuffer(TransferRing, &TmpData);
+        if(Status != STATUS_SUCCESS){
+            return Status;
+        }
+    }
+    Status = XhciAllocateFromTransferBuffer(TransferRing, &TmpStatus);
+    if(Status != STATUS_SUCCESS){
+        return Status;
+    }
+
+    XhciEncodeGenericTransferTrb(&PrivateData->Trb0Data, SetupPacket[0], SetupPacket[1], 8, (Trt << 16) | (2 << 10) | (1 << 6) | (PrivateData->Trb0.TrbCycleBit & 1));
+    if(Trt){
+        UINT64 PhysAddr = XhciGetDmaAddress((UINT8*)Transfer->Transfer->StandardTransfer.DmaAddress);
+        UINT32 Dir = (Transfer->TransferFlags & USB_TRANSFER_FLAG_DATA_OUT) ? 0 : (1 << 16);
+        XhciEncodeGenericTransferTrb(
+            TmpData.Trb,
+            (UINT32)(PhysAddr & UINT32_MAX),
+            (UINT32)((PhysAddr >> 32) & UINT32_MAX),
+            (UINT32)Transfer->TransferSize,
+            Dir | (3 << 10) | (TmpData.TrbCycleBit & 1)
+        );
+    }
+    XhciEncodeGenericTransferTrb(TmpStatus.Trb, 0,0,0, (StatusDirection << 16) | (4 << 10) | (1 << 5) | (TmpStatus.TrbCycleBit & 1));
+    
+    
+    PrivateData->TransferStatus = STATUS_NO_WORK_DONE;
+    PrivateData->EndEventIdentifier = XhciGetDmaAddress(TmpStatus.Trb);
+
+    return STATUS_SUCCESS;
+}
+
+static LOUSTATUS XhciPrepNormalTransfer(
+    PUSB_TRANSFER_OBJECT Transfer
+){
+    PXHCI_DEVICE_PRIVATE_DATA DevPrivateData = (PXHCI_DEVICE_PRIVATE_DATA)Transfer->UsbDevice->HcdPrivateData;
+    PXHCI_TRANSFER_PRIVATE_DATA PrivateData = (PXHCI_TRANSFER_PRIVATE_DATA)Transfer->HcdPrivateData;
+    BOOLEAN IsIn = (Transfer->TransferFlags & USB_TRANSFER_FLAG_DATA_OUT) ? false : true;
+    PXHCI_RING_MANAGER TransferRing = XhciGetRingManager(DevPrivateData, Transfer->Pipe, IsIn);
+    LOUSTATUS Status;
+
+    if(Transfer->Transfer->Type == LOUSINE_DMA_TRANSFER_TYPE_SCATTERED){
+        LouPrint("XhciPrepNormalTransfer() ScatterGather\n");
+        while(1);
+    }
+
+    Status = XhciAllocateFromTransferBuffer(TransferRing, &PrivateData->Trb0);
+    if(Status != STATUS_SUCCESS){
+        return Status;
+    }
+
+    UINT64 PhysAddr = XhciGetDmaAddress((UINT8*)Transfer->Transfer->StandardTransfer.DmaAddress);
+    UINT32 Isp = IsIn ? (1 << 2) : 0;
+    UINT32 Ioc = (1 << 5);
+
+    XhciEncodeGenericTransferTrb(
+        &PrivateData->Trb0Data,
+        (UINT32)(PhysAddr & UINT32_MAX),
+        (UINT32)((PhysAddr >> 32) & UINT32_MAX),
+        (UINT32)(Transfer->TransferSize & 0x1FFFF),
+        (1 << 10) | Ioc | Isp | (PrivateData->Trb0.TrbCycleBit & 1)
+    );
+
+    PrivateData->TransferStatus = STATUS_NO_WORK_DONE;
+    PrivateData->EndEventIdentifier = XhciGetDmaAddress(PrivateData->Trb0.Trb);
+
+    return STATUS_SUCCESS;
+}
+
+static LOUSTATUS XhciPrepIsochTransfer(
+    PUSB_TRANSFER_OBJECT Transfer
+){
+    PXHCI_DEVICE_PRIVATE_DATA DevPrivateData = (PXHCI_DEVICE_PRIVATE_DATA)Transfer->UsbDevice->HcdPrivateData;
+    PXHCI_TRANSFER_PRIVATE_DATA PrivateData = (PXHCI_TRANSFER_PRIVATE_DATA)Transfer->HcdPrivateData;
+    BOOLEAN IsIn = (Transfer->TransferFlags & USB_TRANSFER_FLAG_DATA_OUT) ? false : true;
+    PXHCI_RING_MANAGER TransferRing = XhciGetRingManager(DevPrivateData, Transfer->Pipe, IsIn);
+    LOUSTATUS Status;
+
+    if(Transfer->Transfer->Type == LOUSINE_DMA_TRANSFER_TYPE_SCATTERED){
+        LouPrint("XhciPrepIsochTransfer() ScatterGather\n");
+        while(1);
+    }
+
+    Status = XhciAllocateFromTransferBuffer(TransferRing, &PrivateData->Trb0);
+    if(Status != STATUS_SUCCESS){
+        return Status;
+    }
+
+    UINT64 PhysAddr = XhciGetDmaAddress((UINT8*)Transfer->Transfer->StandardTransfer.DmaAddress);
+    UINT32 Isp = IsIn ? (1 << 2) : 0;
+    UINT32 Ioc = (1 << 5);
+    UINT32 Sia = (1U << 31);
+
+    XhciEncodeGenericTransferTrb(
+        &PrivateData->Trb0Data,
+        (UINT32)(PhysAddr & UINT32_MAX),
+        (UINT32)((PhysAddr >> 32) & UINT32_MAX),
+        (UINT32)(Transfer->TransferSize & 0x1FFFF),
+        Sia | (5 << 10) | Ioc | Isp | (PrivateData->Trb0.TrbCycleBit & 1)
+    );
+
+    PrivateData->TransferStatus = STATUS_NO_WORK_DONE;
+    PrivateData->EndEventIdentifier = XhciGetDmaAddress(PrivateData->Trb0.Trb);
+
+    return STATUS_SUCCESS;
+}
 
 LOUSTATUS XhciPrepTransfer(PUSB_TRANSFER_OBJECT Transfer){
     if(!Transfer->UsbDevice->DeviceAddress){
         return STATUS_INVALID_PARAMETER;
     }
-    LouPrint("XhciPrepTransfer()\n");
-    while(1);
+    LOUSTATUS Status;
+    PXHCI_TRANSFER_PRIVATE_DATA NewPrivateData = LouKeMallocType(XHCI_TRANSFER_PRIVATE_DATA, KERNEL_GENERIC_MEMORY);
+    if(!NewPrivateData){
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+    NewPrivateData->TransferStatus = STATUS_NO_WORK_DONE;
+    Transfer->HcdPrivateData = NewPrivateData;
     return STATUS_SUCCESS;
 }
 
 LOUSTATUS XhciCommitTransfer(PUSB_TRANSFER_OBJECT Transfer){
+    LOUSTATUS Status;
     if(!Transfer->UsbDevice->DeviceAddress){
         return STATUS_INVALID_PARAMETER;
     }   
-    LouPrint("XhciCommitTransfer()\n");
-    while(1);
-    return STATUS_SUCCESS;
+    PXHCI_DEVICE_PRIVATE_DATA DevPrivateData = (PXHCI_DEVICE_PRIVATE_DATA)Transfer->UsbDevice->HcdPrivateData;
+    PXHCI_TRANSFER_PRIVATE_DATA PrivateData = (PXHCI_TRANSFER_PRIVATE_DATA)Transfer->HcdPrivateData;
+    PXHCI_DEVICE XhciDevice = (PXHCI_DEVICE)Transfer->UsbDevice->Hcd->HcdPrivateData;
+    UINT8 CompletionCode;
+    SIZE Timeout;
+    UINT8 TrbType;
+    
+    MutexLock(&DevPrivateData->TransferLockOut);
+
+    switch(Transfer->ObjectType){
+        case USB_TRANSFER_OBJECT_CONTROL:
+            Status = XhciPrepControlTransfer(Transfer);
+            break;
+        case USB_TRANSFER_OBJECT_BULK:
+        case USB_TRANSFER_OBJECT_INTERRUPT:
+            Status = XhciPrepNormalTransfer(Transfer);
+            break;
+        case USB_TRANSFER_OBJECT_ISOCH:
+            Status = XhciPrepIsochTransfer(Transfer);
+            break;
+        default:
+            MutexUnlock(&DevPrivateData->TransferLockOut);
+            return STATUS_INVALID_PARAMETER;
+    }
+
+    if(Status != STATUS_SUCCESS){
+        MutexUnlock(&DevPrivateData->TransferLockOut);
+        return Status;
+    }
+
+    XhciEncodeGenericTransferTrb(
+        PrivateData->Trb0.Trb, 
+        PrivateData->Trb0Data.DWord[0],
+        PrivateData->Trb0Data.DWord[1],
+        PrivateData->Trb0Data.DWord[2],
+        PrivateData->Trb0Data.DWord[3]
+    );
+    BOOLEAN IsIn = (Transfer->TransferFlags & USB_TRANSFER_FLAG_DATA_OUT) ? false : true;
+    UINT32 Dci = (UINT32)XhciGetDci(DevPrivateData, Transfer->Pipe, IsIn);
+    XHCI_EVENT_WAITOR Waitor = {0};
+    Status =  XhciQueueEventWaitor(
+        XhciDevice,
+        &Waitor,
+        32,
+        PrivateData->EndEventIdentifier,
+        5000
+    );
+    if(Status != STATUS_SUCCESS){
+        MutexUnlock(&DevPrivateData->TransferLockOut);
+        LouPrint("XhciCommitTransfer():Failed To Queue Event Waitor\n");
+        return Status;
+    }
+    LouKeMemoryBarrier();
+    
+    XhciDevice->DoorbellRegisters->Doorbell[DevPrivateData->SlotID] = Dci;
+    
+    MutexUnlock(&DevPrivateData->TransferLockOut);
+    
+    //LouPrint("UsbPortSpeed:%h\n", Transfer->UsbDevice->PortSpeed);
+
+    Status = XhciWaitForEvent(&Waitor);
+    if(Status != STATUS_SUCCESS){
+        Status = STATUS_IO_DEVICE_ERROR;
+        LouPrint("XhciCommitTransfer():Timeout While Waiting For Event\n");
+        goto _ERROR_OUT;
+    }
+    CompletionCode = (Waitor.EventOut.DWord[2] >> 24) & 0xFF;
+    if((CompletionCode != 1) && (CompletionCode != 13)){
+        Status = STATUS_UNSUCCESSFUL;
+        goto _ERROR_OUT;
+    }
+    Status = STATUS_SUCCESS;
+_ERROR_OUT:
+    XhciDeQueueEventWaitor(XhciDevice, &Waitor);
+    PrivateData->TransferStatus = Status;
+    return Status;
 }
 
 LOUSTATUS XhciGetTransferStatus(PUSB_TRANSFER_OBJECT Transfer){
     if(!Transfer->UsbDevice->DeviceAddress){
         return STATUS_INVALID_PARAMETER;
     }
-    LouPrint("XhciGetTransferStatus()\n");
-    while(1);
-    return STATUS_NO_WORK_DONE;
+    return ((PXHCI_TRANSFER_PRIVATE_DATA)Transfer->HcdPrivateData)->TransferStatus;
 }
 
 LOUSTATUS XhciCleanupTransfer(PUSB_TRANSFER_OBJECT Transfer){
     if(!Transfer->UsbDevice->DeviceAddress){
         return STATUS_INVALID_PARAMETER;
     }
-    LouPrint("XhciCleanupTransfer()\n");
-    while(1);
+    LouKeFree(Transfer->HcdPrivateData);
+    Transfer->HcdPrivateData = 0x00;
     return STATUS_SUCCESS;
 }

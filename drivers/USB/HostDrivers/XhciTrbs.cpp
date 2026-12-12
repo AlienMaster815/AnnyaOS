@@ -62,3 +62,21 @@ void XhciEncodeEnableSlotTrb(
         ((CycleBit & XHCI_NORMAL_TRB_CYCLE_BIT_MASK) << XHCI_NORMAL_TRB_CYCLE_BIT_SHIFT) | (XHCI_TRB_TYPE_ENABLE_SLOT << XHCI_LINK_TRB_TRB_TYPE_SHIFT)
     );
 }
+
+void XhciEncodeGenericTransferTrb(
+    PXHCI_GENERIC_TRB   TransferTrb,
+    UINT32              Dword0,
+    UINT32              Dword1,
+    UINT32              Dword2,
+    UINT32              Dword3
+){
+    XhciEncodeTrbData(
+        (PXHCI_GENERIC_TRB)TransferTrb, 
+        Dword0, 
+        Dword1, 
+        Dword2, 
+        Dword3
+    );
+}
+
+    

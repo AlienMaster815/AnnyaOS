@@ -352,8 +352,6 @@ typedef enum{
     USER_THREAD = 2,
 }THREAD_TYPE;
 
-#include <kernel/Events.h>
-
 typedef struct _EXLO_MUTEX{
     mutex_t             Check;
     mutex_t             ExloLock;

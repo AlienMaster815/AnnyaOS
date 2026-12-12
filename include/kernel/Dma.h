@@ -20,16 +20,11 @@ typedef enum{
 }LOUSINE_DMA_TRANSFER_TYPE;
 
 typedef struct _LOUSINE_DMA_FENCE{
-    int                 Wait;
-    PTHREAD             Thread;   
-    mutex_t             DmaFenceFence;
-    mutex_t             DmaFence;
-    LOUQ_WORK           SignalWork;
+    LOUSINE_EVENT_OBJECT FenceEvent;
 }LOUSINE_DMA_FENCE, * PLOUSINE_DMA_FENCE;
 
 typedef struct _LOUSINE_DMA_TRANSFER{
     struct _LOUSINE_DMA_DEVICE*         DmaDevice;
-    BOOLEAN                             DmaDone;
     PVOID                               PrivateData;
     LOUSINE_DMA_FENCE                   DmaFence;
     LOUSINE_DMA_TRANSFER_TYPE           Type;
@@ -72,11 +67,11 @@ KERNEL_EXPORT void LouKeDmaDeviceFreeDmaMemory(PLOUSINE_DMA_DEVICE DmaDevice, PV
 KERNEL_EXPORT void LouKeDmaSignalDmaFence(PLOUSINE_DMA_FENCE Fence);
 KERNEL_EXPORT LOUSTATUS LouKeFenceDmaTransfer(PLOUSINE_DMA_TRANSFER Transfer);
 KERNEL_EXPORT LOUSTATUS LouKeSetupDmaTransferFence(PLOUSINE_DMA_TRANSFER Transfer, int Wait);
+KERNEL_EXPORT LOUSTATUS LouKeFinishDmaTransferFence(PLOUSINE_DMA_TRANSFER Transfer);
 KERNEL_EXPORT void LouKeDestroyDmaTransfer(PLOUSINE_DMA_TRANSFER Transfer);
 KERNEL_EXPORT PLOUSINE_DMA_TRANSFER LouKeCreateDmaTransfer(PLOUSINE_DMA_DEVICE DmaDevice, SIZE AllocationSize, SIZE LowestAlignment);
 KERNEL_EXPORT PVOID LouKeDmaTransferGetOffsetVa(PLOUSINE_DMA_TRANSFER Transfer, SIZE ByteOffset, SIZE* RemainingInSegment);
 KERNEL_EXPORT LOUSTATUS LouKeDmaTransferMemCopy(PLOUSINE_DMA_TRANSFER Transfer, SIZE Offset, SIZE Size, PVOID Data, BOOLEAN Out);
-
 
 #ifdef __cplusplus
 }

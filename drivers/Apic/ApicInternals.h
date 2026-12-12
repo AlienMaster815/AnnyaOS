@@ -166,6 +166,7 @@ typedef struct _PER_PROCESSOR_APIC_DATA{
     APIC_DEVICE_OBJECT              ApicDeviceObject;
     PER_PROCESSOR_IPI_DATA          IpiData;
     OPAQUE_PTR                      SpurriousVectorObject;
+    ATOMIC_BOOLEAN                  IsQuiescent;
 }PER_PROCESSOR_APIC_DATA, * PPER_PROCESSOR_APIC_DATA;
 
 typedef struct _PER_IO_APIC_PIN_DATA{
@@ -331,7 +332,7 @@ DRIVER_EXPORT LOUSTATUS ApicHalInitializeVectorToIoApicRedirection(OPAQUE_PTR Ve
 DRIVER_EXPORT ULONG ApicHalCpuIdToApicId(ULONG Cpu);
 
 DRIVER_EXPORT LOUSTATUS ApicHalMaskIoApicRedirectionEntry(PAPIC_DEVICE_OBJECT IoApic, UINT8 Entry, BOOLEAN Mask);
-
+DRIVER_EXPORT void ApicHalSignalCoreLeftQuiescentState();
 
 //TODO: 
 

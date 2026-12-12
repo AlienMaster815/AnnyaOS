@@ -98,7 +98,6 @@ LOUSTATUS UsbCoreCreateRoothubDevice(
     NewDevice->UplinkPort = 0x00;
     NewDevice->PortNumber = PortNumber;
     NewDevice->Hcd = HcdObject;
-    NewDevice->MaxPacketSize = 8;
 
     if(HcdObject->Operations->DeviceAllocateAddress){
         Status = HcdObject->Operations->DeviceAllocateAddress(HcdObject, NewDevice);
@@ -140,12 +139,12 @@ LOUSTATUS UsbCoreProbeRootHub(PUSB_HCD_OBJECT HcdObject){
     }
     for(SIZE i = 0; i < RhPortCount; i++){
         if(!HcdObject->Operations->GetHcdRhPortStatus){
-            //LouPrint("");
             continue;
         }
 
         RHPORT_STATUS RhPortStatus = HcdObject->Operations->GetHcdRhPortStatus(HcdObject, i);
         if(RhPortStatus == RHPORT_STATUS_NO_DEVICE){
+            //LouPrint("No Device On RootHub Port%d\n", i);
             continue;
         }
 
@@ -155,6 +154,7 @@ LOUSTATUS UsbCoreProbeRootHub(PUSB_HCD_OBJECT HcdObject){
 
         Status = HcdObject->Operations->ResetRhPort(HcdObject, i);
         if(Status != STATUS_SUCCESS){
+            LouPrint("Unable To Reset RootHub Port%d\n", i);
             continue;
         }
 
@@ -178,9 +178,21 @@ UsbCoreInitializeHostManagementAndBootDevices(){
     PUSB_DEVICE_OBJECT TmpDev;
     MutexLock(&UsbHcdListLock);
     ForEachListEntry(TmpHcd, &UsbHcdList, Peers){
+        if(USBHCD_FLAGS_GET_VERSION(TmpHcd->HcdFlags) == 1){
+            continue;
+        }
         UsbCoreCreateDefaultUsbDeviceObject(TmpHcd);
         UsbCoreProbeRootHub(TmpHcd);
     }
+
+    ForEachListEntry(TmpHcd, &UsbHcdList, Peers){
+        if(USBHCD_FLAGS_GET_VERSION(TmpHcd->HcdFlags) != 1){
+            continue;
+        }
+        UsbCoreCreateDefaultUsbDeviceObject(TmpHcd);
+        UsbCoreProbeRootHub(TmpHcd);
+    }
+
     MutexUnlock(&UsbHcdListLock);
     MutexLock(&UsbDevicesListLock);
     ForEachListEntry(TmpDev, &UsbDevicesList, Peers){
@@ -190,5 +202,26 @@ UsbCoreInitializeHostManagementAndBootDevices(){
 
     LouPrint("UsbCoreInitializeHostManagementAndBootDevices():STATUS_SUCCESS\n");
     while(1);
+    return STATUS_SUCCESS;
+}
+
+
+DRIVER_EXPORT 
+LOUSTATUS 
+UsbCoreRootHubPortDisconnectHotplugEvent(
+    PUSB_HCD_OBJECT HcdDevice, 
+    UINT8           Port
+){
+    LouPrint("UsbCoreRootHubPortDisconnectHotplugEvent(%h, %d)\n", HcdDevice, Port);
+    return STATUS_SUCCESS;
+}
+
+DRIVER_EXPORT 
+LOUSTATUS 
+UsbCoreRootHubPortConnectHotplugEvent(
+    PUSB_HCD_OBJECT HcdDevice, 
+    UINT8           Port
+){
+    LouPrint("UsbCoreRootHubPortConnectHotplugEvent(%h, %d)\n", HcdDevice, Port);
     return STATUS_SUCCESS;
 }

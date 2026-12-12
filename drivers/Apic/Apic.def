@@ -54,3 +54,4 @@ EXPORTS
     ApicIpiHalSendIpiToCpu
     ApicHalConfigureYeildExecution
     ApicHalMaskIoApicRedirectionEntry
+    ApicHalSignalCoreLeftQuiescentState

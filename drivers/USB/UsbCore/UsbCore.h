@@ -60,4 +60,8 @@ LOUSTATUS UsbCoreCreateDefaultControlPipe(PUSB_DEVICE_OBJECT UsbDevice);
 
 LOUSTATUS UsbCoreInitializeBootUsbDevice(PUSB_DEVICE_OBJECT DeviceObject);
 
+LOUSTATUS UsbCoreChangeEndpointPacketSize(PUSB_ENDPOINT_OBJECT Endpoint, SIZE PacketSize);
+
+LOUSTATUS UsbCoreChangeDevicesControlEndpointPacketSize(PUSB_DEVICE_OBJECT UsbDevice, SIZE PacketSize);
+
 #endif

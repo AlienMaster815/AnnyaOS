@@ -12,48 +12,56 @@ XhciEnableSlot(
     LOUSTATUS Status;    
     TRB_RING_HANDLE RingHandle;
     TRB_RING_HANDLE EventHandle;
+    UINT8 TrbType;
+    UINT8 CompletionCode;
+    SIZE Timeout;
     MutexLock(&XhciDevice->CommandRingManager.RingLock);
-    MutexLock(&XhciDevice->EventRingManager.RingLock);
     Status = XhciAllocateCommandTrb(
         XhciDevice,
         &RingHandle
     );
+    if(Status != STATUS_SUCCESS){
+        MutexUnlock(&XhciDevice->CommandRingManager.RingLock);
+        return STATUS_INSUFFICIENT_RESOURCES; 
+    }
 
     XhciEncodeEnableSlotTrb(
         (PXHCI_ENABLE_SLOT_COMMAND_TRB)RingHandle.Trb,
         RingHandle.TrbCycleBit
     );
 
-    XhciDevice->DoorbellRegisters->Doorbell[0] = 0;
-
-_TRY_AGAIN:
-
-    SIZE Timeout = 1000;
-    Status = XhciGetNextEventTrb(XhciDevice, &EventHandle);
-    while((Status != STATUS_SUCCESS) && (Timeout)){
-        Status = XhciGetNextEventTrb(XhciDevice, &EventHandle);
-        sleep(100);
-        Timeout -= 100;
-    }
+    XHCI_EVENT_WAITOR Waitor = {0};
+    Status =  XhciQueueEventWaitor(
+        XhciDevice,
+        &Waitor,
+        33,
+        XhciGetDmaAddress(RingHandle.Trb),
+        5000
+    );
     if(Status != STATUS_SUCCESS){
-        LouPrint("XhciEnableSlot():NO EVENT\n");
-        while(1);
+        MutexUnlock(&XhciDevice->CommandRingManager.RingLock);
+        LouPrint("XhciHcdCreateEndpoint():Failed To Queue Event Waitor\n");
+        return Status;
     }
-    UINT8 TrbType = (EventHandle.Trb->DWord[3] >> 10) & 0x3F;
-    if(TrbType != 33){
-        goto _TRY_AGAIN;
-    }
-    UINT8 CompletionCode = (EventHandle.Trb->DWord[2] >> 24) & 0xFF;
-    if(CompletionCode != 1){
-        LouPrint("XhciEnableSlot():BAD COMPLETION\n");
-        while(1);
-    }
-    *SlotOut = (EventHandle.Trb->DWord[3] >> 24) & 0xFF;
 
+    
+    XhciDevice->DoorbellRegisters->Doorbell[0] = 0;
     MutexUnlock(&XhciDevice->CommandRingManager.RingLock);
-    MutexUnlock(&XhciDevice->EventRingManager.RingLock);
+
+    Status = XhciWaitForEvent(&Waitor);
+    if(Status != STATUS_SUCCESS){
+        goto _ERROR_OUT;
+    }
+
+    CompletionCode = (Waitor.EventOut.DWord[2] >> 24) & 0xFF;
+    if(CompletionCode != 1){
+        Status = STATUS_UNSUCCESSFUL;
+        goto _ERROR_OUT;
+    }
+    *SlotOut = (Waitor.EventOut.DWord[3] >> 24) & 0xFF;
+    XhciDeQueueEventWaitor(XhciDevice, &Waitor);
     return STATUS_SUCCESS;
-
-//_ERROR_OUT:
-
+_ERROR_OUT:
+    XhciDeQueueEventWaitor(XhciDevice, &Waitor);
+    return Status;
 }

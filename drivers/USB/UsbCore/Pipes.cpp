@@ -5,6 +5,14 @@ LOUSTATUS UsbCoreCreateDefaultOutEndpoint(PUSB_PIPE_OBJECT Pipe);
 LOUSTATUS UsbCoreCreateDualDirectionEndpoint(PUSB_PIPE_OBJECT Pipe);
 
 DRIVER_EXPORT
+UINT8
+UsbCoreGetPipeId(
+    PUSB_PIPE_OBJECT Pipe
+){
+    return Pipe->PipeID;
+}
+
+DRIVER_EXPORT
 UINT8 
 UsbCoreGetEndpointsPipeType(
     PUSB_ENDPOINT_OBJECT    Endpoint

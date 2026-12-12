@@ -2,6 +2,8 @@
 
 #include "OHCI.h"
 
+LOUSTATUS OhciInterruptHandler(UINT64 Data);
+
 LOUSTATUS OhciResetHcdDevice(PUSB_HCD_OBJECT Hcd);
 LOUSTATUS OhciStartHcdDevice(PUSB_HCD_OBJECT Hcd);
 LOUSTATUS OhciStopHcdDevice(PUSB_HCD_OBJECT Hcd);
@@ -89,11 +91,30 @@ LOUSTATUS AddDevice(
     );
     if(!OhciDevice->OperationalRegisters){
         LouPrint("OHCI.SYS:Legacy BIOS Hc Bug Controller Did Not Handoff\n");
+        
         return STATUS_IO_DEVICE_ERROR;
     }
     
     LouPrint("OHCI.SYS:Operational Reg:%h\n", OhciDevice->OperationalRegisters);
  
+    Status = PciHalAllocatePciIrqVectors(OhciDevice->PDEV, 1, PCI_IRQ_USE_LEGACY | PCI_IRQ_USE_MSI | PCI_IRQ_USE_MSI_X);
+    if(Status != STATUS_SUCCESS){
+        LouPrint("OHCI.SYS:Fatal Error:Unable To Allocate Interrupt Vectors\n");
+        while(1);
+    }
+
+    Status = PciHalConnectIrqHandler(
+        OhciDevice->PDEV,
+        (OPAQUE_PTR)OhciInterruptHandler,
+        LirRoutine,
+        (UINT64)(UINTPTR)(UINT8*)OhciDevice,
+        0
+    );
+    if(Status != STATUS_SUCCESS){
+        LouPrint("OHCI.SYS:Fatal Error:Unable To Connect Interrupt Handler\n");
+        while(1);
+    }
+
     //TODO: Allocate Interrupt Handler
     
     Status = UsbCoreCreateHcdObject(

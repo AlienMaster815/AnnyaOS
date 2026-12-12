@@ -13,3 +13,12 @@ EXPORTS
     UsbCoreDeviceRequestSetAddressEnd
     UsbCoreGetEndpointsPipeType
     UsbCoreGetPortFromEndpoint
+    UsbCoreGetPipeId
+    UsbCoreQueueWork
+    UsbCoreInitializeUsbWorkQueue
+    UsbCoreInitializeUsbEventObject
+    UsbCoreDeInitializeUsbEventObject
+    UsbCoreFenceUsbEventObject
+    UsbCoreSignalUsbEventObject
+    UsbCoreRootHubPortDisconnectHotplugEvent
+    UsbCoreRootHubPortConnectHotplugEvent

@@ -90,6 +90,7 @@ UsbCoreFenceTransferObject(
     PUSB_HCD_OBJECT HcdObject = TransferObject->UsbDevice->Hcd;
     LOUSTATUS Status = LouKeFenceDmaTransfer(TransferObject->Transfer);
     LOUSTATUS CompletionStatus = TransferObject->CompletionStatus;
+    LouKeFinishDmaTransferFence(TransferObject->Transfer);
     if(CompletionStatus != STATUS_SUCCESS){
         return CompletionStatus;
     }

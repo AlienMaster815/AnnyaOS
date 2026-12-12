@@ -567,20 +567,19 @@ void TsmThreadSchedualManagerObject::TsmDeasignThreadFromSchedual(PGENERIC_THREA
 
 LOUAPI void LouKeThreadSleepEx(SIZE Ms, BOOLEAN Yeild){
     uint64_t ThreadID = LouKeGetThreadIdentification();
-    UINT64 CurrentTSC;
-    UINT64 TscFrequency;
-    UINT64 Expiration;
     if(!ThreadID){
         LouPrint("LouKeThreadSleep() ERROR: Thread Non Existent\n");
         return;
     }
     LouKIRQL Irql;
+    LouKIRQL cIrql;
     TIME_T Time;
     PGENERIC_THREAD_DATA ThreadData = LouKeThreadIdToThreadData(ThreadID);
     if(!ThreadData){
         LouPrint("LouKeThreadSleepEx():HERE\n");
         while(1);
     }
+    LouKeRaiseIrql(HIGH_LEVEL, &cIrql);
     LouKeLockProcManager(&Irql);
     memset(&ThreadData->BlockTimeout, 0, sizeof(TIME_T));
     if(ThreadData->State < THREAD_BLOCKED){
@@ -588,14 +587,11 @@ LOUAPI void LouKeThreadSleepEx(SIZE Ms, BOOLEAN Yeild){
     }
     LouKeGetFutureTime(&Time, Ms);
     memcpy(&ThreadData->BlockTimeout, &Time, sizeof(TIME_T));
-    CurrentTSC = read_tsc();
-    TscFrequency = GetTscMaster() / 1000;
-    Expiration = CurrentTSC + (ThreadData->TotalMsSlice * TscFrequency);
     LouKeUnlockProcManager(&Irql);
     if(Yeild){
         LouKeYieldExecution();
-        sleep_till(Expiration);
     }
+    LouKeLowerIrql(cIrql);
 }
 
 
@@ -636,16 +632,20 @@ LOUAPI void LouKeBlockThreadNoYield(PTHREAD Thread){
     }
     LouKeLockProcManager(&Irql);
     memset(&ThreadData->BlockTimeout, 0, sizeof(TIME_T));
+    ThreadData->State = THREAD_BLOCKED;    
     LouKeUnlockProcManager(&Irql);
 }
 
 LOUAPI void LouKeBlockThread(PTHREAD Thread){
     UINT64 CurrentID = LouKeGetThreadIdentification();
     PGENERIC_THREAD_DATA ThreadData = (PGENERIC_THREAD_DATA)Thread;
+    LouKIRQL Irql;
+    LouKeRaiseIrql(HIGH_LEVEL, &Irql);
     LouKeBlockThreadNoYield(Thread);
     if(ThreadData->ThreadID == CurrentID){
         LouKeYieldExecution();
     }
+    LouKeLowerIrql(Irql);
 }
 
 

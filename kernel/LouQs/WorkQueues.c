@@ -1,7 +1,5 @@
 #include <LouAPI.h>
 
-static BOOLEAN MainWorkQueueRunning = false;
-
 static LOUQ_WORK_QUEUE MainWorkQueue = {
     .QueueName = "Lousine Kernel Main System Queue",
     .QueuePriority = 31,
@@ -15,6 +13,7 @@ DWORD LouKeWorkStackDemon(PVOID Data){
     UNUSED PLOUQ_WORK  TmpWork;
     UNUSED PLOUQ_WORK  ForwardWork;
     ListHeader  TmpList;
+    LouKeSetAtomicBoolean(&WorkQueueData->QueueRunning, true);
     while(1){
         LouKeAcquireInterruptLock(&WorkQueueData->AddLock, &Irql);
         TmpList = WorkQueueData->QueuedWork;
@@ -23,9 +22,9 @@ DWORD LouKeWorkStackDemon(PVOID Data){
         LouKeReleaseInterruptLock(&WorkQueueData->AddLock, &Irql);
         if(TmpList.NextHeader){
             ForEachListEntrySafe(TmpWork, ForwardWork, &TmpList, QueueObject.Peers){
-                TmpWork->QueueObject.Status = TmpWork->Work.DelayedFunction(TmpWork->Work.WorkData);
-                LouKeListDeleteItem(&TmpWork->QueueObject.Peers);
                 LouKeSetAtomicBoolean(&TmpWork->QueueObject.InQueue, 0);
+                LouKeListDeleteItem(&TmpWork->QueueObject.Peers);
+                TmpWork->QueueObject.Status = TmpWork->Work.DelayedFunction(TmpWork->Work.WorkData);
                 if(TmpWork->Free){
                     LouKeFreeFastObject("LOUQ_WORK", TmpWork);
                 }
@@ -41,8 +40,6 @@ DWORD
 LouKeMainWorkStackDemon(
     PVOID Data
 ){
-    MainWorkQueueRunning = true;
-    LouKeMemoryBarrier();
     return LouKeWorkStackDemon(Data);
 }
 
@@ -129,14 +126,15 @@ LOUSTATUS LouKeCreateWorkQueue(
     strcpy(NewQueue->QueueName, QueueName);
     NewQueue->QueuePriority = QueuePriority;
     NewQueue->QueueThread = LouKeCreateDemon(LouKeWorkStackDemon, (PVOID)NewQueue, 16 * KILOBYTE, QueuePriority);
-
     LouKeListAddTail(&NewQueue->Peers, &MainWorkQueue.Peers);
-
     if(OutQueue){
         *OutQueue = NewQueue;
     }
+
     return STATUS_SUCCESS;
 }
+
+DRIVER_IMPORT LOUSTATUS UsbCoreInitializeUsbWorkQueue();
 
 LOUSTATUS LouKeCreateSystemWorkQeueue(){
 
@@ -154,11 +152,26 @@ LOUSTATUS LouKeCreateSystemWorkQeueue(){
     );
     MainWorkQueue.QueueThread = LouKeCreateDemon(LouKeMainWorkStackDemon, (PVOID)&MainWorkQueue, 16 * KILOBYTE, 31);
 
+    return UsbCoreInitializeUsbWorkQueue();
+}
+
+KERNEL_EXPORT
+LOUSTATUS 
+LouKeWaitForWorkQueue(
+    PLOUQ_WORK_QUEUE WorkQueue
+){
+    SIZE Timeout = 10000;
+    while(!LouKeGetAtomicBoolean(&WorkQueue->QueueRunning)){
+        if(!Timeout){
+            return STATUS_TIMEOUT;
+        }
+        LouKeYieldExecution();
+        Timeout -= 30;
+    }
     return STATUS_SUCCESS;
 }
 
-void LouKeWaitForSystemWorkQueue(){
-    while(!MainWorkQueueRunning){
-        LouKeYieldExecution();
-    }    
-}
+LOUSTATUS 
+LouKeWaitForSystemWorkQueue(){
+    return LouKeWaitForWorkQueue(&MainWorkQueue);
+}   

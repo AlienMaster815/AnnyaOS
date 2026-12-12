@@ -131,15 +131,21 @@ static const APIC_TIMER_DIVIDE_CONFIG TimerConfigs[7] = {
     APIC_TIMER_DIVIDE_BY2,
 };
 
+DRIVER_EXPORT void ApicHalSignalCoreLeftQuiescentState(){
+    ULONG Processor = LouKeGetCurrentProcessorNumber();
+    LouKeSetAtomicBoolean(&PerProcessorApicData[Processor].IsQuiescent, false);
+}
+
 DRIVER_EXPORT void ApicHalConfigureYeildExecution(){
     ULONG Processor = LouKeGetCurrentProcessorNumber();
     PAPIC_DEVICE_OBJECT ApicDeviceObject = &PerProcessorApicData[Processor].ApicDeviceObject;
     LouKIRQL Irql = LouKeGetIrql();
-    LouKeSetIrql(PASSIVE_LEVEL, 0x00);
-    UINT64 TscStamp = read_tsc() + ApicDeviceObject->TscsPerTick;
+    LouKeSetIrql(HIGH_LEVEL, 0x00);
+    LouKeSetAtomicBoolean(&PerProcessorApicData[Processor].IsQuiescent, true);
     ApicHalSetLocalApicTimerInitialCount(ApicDeviceObject->TimerConfigTick);
-    while(TscStamp >= read_tsc()){
-        asm("hlt");
+    LouKeSetIrql(PASSIVE_LEVEL, 0x00);
+    while(LouKeGetAtomicBoolean(&PerProcessorApicData[Processor].IsQuiescent)){
+        asm volatile("pause");
     }
     LouKeSetIrql(Irql, 0x00);
 }

@@ -1,6 +1,19 @@
 //Copyright GPL-2 Tyler Grenier (2025 - 2026)
 #include "OHCI.h"
 
+LOUSTATUS OhciInterruptHandler(UINT64 Data){
+    POHCI_DEVICE OhciDevice = (POHCI_DEVICE)Data;
+    POHCI_OPERATIONAL_REGISTERS OpReg = OhciDevice->OperationalRegisters;
+    UINT32 IntStat = OpReg->HcInterruptStatus;
+    if(!IntStat){
+        return STATUS_SUCCESS;
+    }
+    //TODO: Handle Each Interrupt Condition
+    
+    OpReg->HcInterruptStatus = IntStat;
+    return STATUS_SUCCESS;
+}
+
 LOUSTATUS 
 OhciInitialzeHcca(
     PUSB_HCD_OBJECT HcdObject
@@ -177,7 +190,9 @@ LOUSTATUS OhciStartHcdDevice(PUSB_HCD_OBJECT HcdObject){
         IoMask |= OHCI_CONTROL_BLE;
     }
 
-    OpRegs->HcControl |= IoMask | OHCI_CONTROL_PLE;// | OHCI_CONTROL_IE;
+    OpRegs->HcControl |= IoMask | OHCI_CONTROL_PLE | OHCI_CONTROL_IE;
+
+    OpRegs->HcInterruptEnable = ((1UL << 31) | (1UL << 6) | (1UL << 4));
 
     LouPrint("OHCI.SYS:OhciStartHcdDevice():STATUS_SUCCESS\n");
     return STATUS_SUCCESS;

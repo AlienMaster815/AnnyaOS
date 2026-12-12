@@ -15,7 +15,7 @@ uintptr_t RBP_Current;
 -- with allocation functions
 */
 
-string KERNEL_VERSION = "0.7.03";
+string KERNEL_VERSION = "0.7.04";
 
 string KERNEL_ARCH = "64-BIT";
 
@@ -135,7 +135,7 @@ void LouKeApIdleTillApInitFunction();
 LOUAPI void LouKeWaitForApInitializationCompletion();
 void LouKeInitializeLouKeMallocSubsystem();
 DRIVER_EXPORT LOUSTATUS UsbCoreInitializeHostManagementAndBootDevices();
-void LouKeWaitForSystemWorkQueue();
+LOUSTATUS LouKeWaitForSystemWorkQueue();
 BOOLEAN LouKeIsSystemDiskMounted();
 
 void AdvancedLousineKernelInitialization(){
@@ -338,9 +338,9 @@ void LouOsKrnlStart(
 
     AdvancedLousineKernelInitialization();
 
-    LouKeInitializeKernelRuntimeEnviornment(LousineKernelLoaderInformation.KernelHandle);
-
     LouKeWaitForSystemWorkQueue();
+
+    LouKeInitializeKernelRuntimeEnviornment(LousineKernelLoaderInformation.KernelHandle);
 
     PciHalScanBootDevices();
 
@@ -376,6 +376,8 @@ void LouOsKrnlStart(
     //TODO: stub LdmCore.h 
 
     LouPrint("Successful Boot\n");
+    //LouKeThreadSleep(2000);
+    //LouKeSystemShutdown(ShutdownReboot);
     while(1);
 
     PLOUSINE_ACCESS_TOKEN AccessToken = 0x00;

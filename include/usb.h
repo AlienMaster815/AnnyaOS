@@ -58,7 +58,7 @@ typedef enum {
 typedef struct _USB_ENDPOINT_OBJECT{
     struct _USB_PIPE_OBJECT*    PipeObject;
     USB_ENDPOINT_DIRECTION      Direction;
-    SIZE                        MaxBandwidth;
+    SIZE                        MaxPacketSize;
     PVOID                       HcdEndpointPrivateData;
 }USB_ENDPOINT_OBJECT, * PUSB_ENDPOINT_OBJECT;
 
@@ -106,7 +106,6 @@ typedef struct _USB_DEVICE_OBJECT{
     USB_PIPE_OBJECT             DefaultControlPipe;
     ListHeader                  PipeObjects;
     PVOID                       DevicePrivateData;
-    SIZE                        MaxPacketSize;
     PVOID                       HcdPrivateData;
     PVOID                       UcdPrivateData;
 }USB_DEVICE_OBJECT, * PUSB_DEVICE_OBJECT;
@@ -241,8 +240,14 @@ DRIVER_IMPORT SIZE UsbCoreGetEndpointId(PUSB_ENDPOINT_OBJECT EndpointObject);
 DRIVER_IMPORT SIZE UsbCoreGetEndpointDeviceAddress(PUSB_ENDPOINT_OBJECT EndpointObject);
 DRIVER_IMPORT UINT8 UsbCoreGetEndpointsPipeType(PUSB_ENDPOINT_OBJECT Endpoint);
 DRIVER_IMPORT ULONG UsbCoreGetPortFromEndpoint(PUSB_ENDPOINT_OBJECT EndpointObject);
-
-
+DRIVER_IMPORT UINT8 UsbCoreGetPipeId(PUSB_PIPE_OBJECT Pipe);
+DRIVER_IMPORT LOUSTATUS UsbCoreQueueWork(PLOUQ_WORK NewWork);
+DRIVER_IMPORT LOUSTATUS UsbCoreInitializeUsbEventObject(PLOUSINE_EVENT_OBJECT EventObject, SIZE Wait);
+DRIVER_IMPORT LOUSTATUS UsbCoreDeInitializeUsbEventObject(PLOUSINE_EVENT_OBJECT EventObject);
+DRIVER_IMPORT LOUSTATUS UsbCoreFenceUsbEventObject(PLOUSINE_EVENT_OBJECT EventObject);
+DRIVER_IMPORT LOUSTATUS UsbCoreSignalUsbEventObject(PLOUSINE_EVENT_OBJECT EventObject);
+DRIVER_IMPORT LOUSTATUS UsbCoreRootHubPortDisconnectHotplugEvent(PUSB_HCD_OBJECT HcdDevice, UINT8 Port);
+DRIVER_IMPORT LOUSTATUS UsbCoreRootHubPortConnectHotplugEvent(PUSB_HCD_OBJECT HcdDevice, UINT8 Port);
 
 #else 
 
@@ -253,6 +258,14 @@ PUSB_DEVICE_OBJECT UsbCoreGetDeviceFromEndpoint(PUSB_ENDPOINT_OBJECT EndpointObj
 DRIVER_EXPORT LOUSTATUS UsbCoreCreateHcdObject(PPCI_DEVICE_OBJECT PDEV, ULONG Flags, PVOID PrivateData, PLOUSINE_DMA_DEVICE DmaDevice, PUSB_HCD_OPERATIONS Operations);
 DRIVER_EXPORT LOUSTATUS UsbCoreDeviceRequestSetAddress(PUSB_DEVICE_OBJECT UsbDevice, UINT8 Address);
 DRIVER_EXPORT LOUSTATUS UsbCoreDeviceRequestGetDescriptor(PUSB_DEVICE_OBJECT UsbDevice, UINT8 DescriptorType, UINT8 DescriptorIndex, UINT16 LanguageID, UINT16 DescriptorLength, PVOID Data);
+DRIVER_EXPORT UINT8 UsbCoreGetPipeId(PUSB_PIPE_OBJECT Pipe);
+DRIVER_EXPORT LOUSTATUS UsbCoreQueueWork(PLOUQ_WORK NewWork);
+DRIVER_EXPORT LOUSTATUS UsbCoreInitializeUsbEventObject(PLOUSINE_EVENT_OBJECT EventObject, SIZE Wait);
+DRIVER_EXPORT LOUSTATUS UsbCoreDeInitializeUsbEventObject(PLOUSINE_EVENT_OBJECT EventObject);
+DRIVER_EXPORT LOUSTATUS UsbCoreFenceUsbEventObject(PLOUSINE_EVENT_OBJECT EventObject);
+DRIVER_EXPORT LOUSTATUS UsbCoreSignalUsbEventObject(PLOUSINE_EVENT_OBJECT EventObject);
+DRIVER_EXPORT LOUSTATUS UsbCoreRootHubPortDisconnectHotplugEvent(PUSB_HCD_OBJECT HcdDevice, UINT8 Port);
+DRIVER_EXPORT LOUSTATUS UsbCoreRootHubPortConnectHotplugEvent(PUSB_HCD_OBJECT HcdDevice, UINT8 Port);
 
 #endif
 

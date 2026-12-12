@@ -363,6 +363,8 @@ DRIVER_EXPORT LOUSTATUS PciHalClearDetectedParrityError(PPCI_DEVICE_OBJECT PDEV)
     return STATUS_SUCCESS;
 }
 
+//DRIVER_EXPORT LOUSTATUS PciHalUnMapPciResource()
+
 DRIVER_EXPORT LOUSTATUS PciHalMapPciResource(
     PPCI_DEVICE_OBJECT  PDEV, 
     UINT8               Bar, 

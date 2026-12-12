@@ -86,7 +86,6 @@ EXPORTS
     LouKeMalloc
     LouKeMallocEx
     inw
-    outw
     LouKeLinkerGetAddress
     LoukeRegisterNetFrameHardwareDriver
     inl
@@ -123,6 +122,7 @@ EXPORTS
     DmiGetDate
     LouKeMallocExPhy32
     LouKeQueueWork
+    LouKeWqQueueWork
     LouKeCheckDmiSystem
     LouKeMallocPhy32
     LouKeFreePhy32
@@ -289,3 +289,8 @@ EXPORTS
     LouKeRaiseIrql
     LouKeLowerIrql
     LouKeDmaTransferMemCopy
+    LouKeWaitForWorkQueue
+    LouKeInitializeEventObject
+    LouKeFenceEventObject
+    LouKeSignalEventObject 
+    LouKeDeInitializeEventObject

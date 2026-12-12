@@ -43,6 +43,7 @@ typedef struct _LOUQ_WORK_QUEUE{
     ListHeader          QueuedWork;
     UINT8               QueuePriority;
     PTHREAD             QueueThread;
+    ATOMIC_BOOLEAN      QueueRunning;
 }LOUQ_WORK_QUEUE, * PLOUQ_WORK_QUEUE;
 
 typedef struct _LOUQ_WAIT_QUEUE{
@@ -92,6 +93,19 @@ KERNEL_EXPORT
 void 
 LouKeFlushWork(
     PLOUQ_WORK  WorkItem
+);
+
+KERNEL_EXPORT
+LOUSTATUS 
+LouKeWqQueueWork(
+    PLOUQ_WORK_QUEUE    WorkQueue,
+    PLOUQ_WORK          WorkItem
+);
+
+KERNEL_EXPORT
+LOUSTATUS 
+LouKeWaitForWorkQueue(
+    PLOUQ_WORK_QUEUE WorkQueue
 );
 
 #endif

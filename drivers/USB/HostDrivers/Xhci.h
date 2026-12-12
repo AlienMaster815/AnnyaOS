@@ -375,6 +375,7 @@ typedef struct PACKED _XHCI_OPERATIONAL_REGISTERS{
 #define XHCI_PORTSC_WPR                     (XHCI_PORTSC_WPR_MASK << XHCI_PORTSC_WPR_SHIFT)
 
 #define XHCI_PORTSC_PRESERVE_MASK (XHCI_PORTSC_PP | XHCI_PORTSC_PLS | XHCI_PORTSC_PORT_SPEED | XHCI_PORTSC_PIC)
+#define XHCI_PORTSC_CHANGE_MASK (XHCI_PORTSC_PEC | XHCI_PORTSC_CSC | XHCI_PORTSC_WRC | XHCI_PORTSC_OCC | XHCI_PORTSC_PRC | XHCI_PORTSC_PLC | XHCI_PORTSC_CEC)
 
 #define XHCI_PORTPMSC3_U1_TIMEOUT_MASK      0x0F
 #define XHCI_PORTPMSC3_U1_TIMEOUT_SHIFT     0
@@ -1684,7 +1685,7 @@ typedef struct _XHCI_LINK_TRB{
 
 
 typedef struct _XHCI_EVENT_DATA_TRB{
-    UINT32 DWord[4];
+    volatile UINT32 DWord[4];
 }XHCI_EVENT_DATA_TRB, * PXHCI_EVENT_DATA_TRB;
 
 
@@ -1822,7 +1823,10 @@ typedef struct _TRB_RING_HANDLE{
     PXHCI_GENERIC_TRB   Trb;
 }TRB_RING_HANDLE, * PTRB_RING_HANDLE;
 
+
+
 typedef struct _XHCI_DEVICE{
+    PUSB_HCD_OBJECT                                 HcdDevice;
     PPCI_DEVICE_OBJECT                              PDEV;
     PXHCI_CAPABILITIES_REGISTER                     CapRegisters;
     PXHCI_OPERATIONAL_REGISTERS                     OperationalRegisters;
@@ -1841,6 +1845,10 @@ typedef struct _XHCI_DEVICE{
     PVOID                                           VirtualErstbaAddress;
     PVOID                                           VirtualScratchpadArrayAddress;
     PVOID*                                          VirtualScratchpadAddresses;
+    LOUQ_WORK                                       EventChainWork;
+    mutex_t                                         EventWaitorLock;
+    ListHeader                                      EventWaitorList;
+
     /*
     XARRAY                          DeviceContexts;
     PVOID                           VirtualScratchpadAddress;
@@ -1849,11 +1857,31 @@ typedef struct _XHCI_DEVICE{
 }XHCI_DEVICE, * PXHCI_DEVICE;
 
 typedef struct _XHCI_DEVICE_PRIVATE_DATA{
+    SIZE                ContextSize;
     ULONG               SlotID;
     PVOID               SlotContextInData;
     PVOID               SlotContextOutData;
-    XHCI_RING_MANAGER   TransferRing;
+    mutex_t             TransferLockOut;
+    XHCI_RING_MANAGER   TransferRing[31];
 }XHCI_DEVICE_PRIVATE_DATA, * PXHCI_DEVICE_PRIVATE_DATA;
+
+typedef struct _XHCI_EVENT_WAITOR{
+    ListHeader              Peers;
+    LOUSINE_EVENT_OBJECT    WaitorFence;
+    UINT8                   TrbType;
+    UINT64                  Parameter;
+    XHCI_GENERIC_TRB        EventOut;
+}XHCI_EVENT_WAITOR, * PXHCI_EVENT_WAITOR;
+
+typedef struct _XHCI_TRANSFER_PRIVATE_DATA{
+    ListHeader              Peers;
+    LOUSTATUS               TransferStatus;
+    UINT64                  EndEventIdentifier;
+    TRB_RING_HANDLE         Trb0;
+    XHCI_GENERIC_TRB        Trb0Data;
+}XHCI_TRANSFER_PRIVATE_DATA, * PXHCI_TRANSFER_PRIVATE_DATA;
+
+
 
 LOUSTATUS XhciGetCapabilities(PXHCI_DEVICE XhciDevice);
 LOUSTATUS XhciInitializeMemoryManagement(PXHCI_DEVICE Device);
@@ -1878,12 +1906,25 @@ void XhciUnlockRingManager(PXHCI_RING_MANAGER Manager);
 
 LOUSTATUS XhciEnableSlot(PXHCI_DEVICE XhciDevice, UINT32* SlotOut);
 
-LOUSTATUS XhciInitializeTransferRingManager(PXHCI_DEVICE XhciDevice, PXHCI_DEVICE_PRIVATE_DATA PrivateData);
+LOUSTATUS XhciInitializeTransferRingManager(PXHCI_DEVICE XhciDevice, PXHCI_RING_MANAGER RingManager);
 
 LOUSTATUS XhciAllocateCommandTrb(PXHCI_DEVICE XhciDevice, PTRB_RING_HANDLE TrbHandle);
 void XhciEncodeEnableSlotTrb(PXHCI_ENABLE_SLOT_COMMAND_TRB EsTrb, UINT8 CycleBit);
 LOUSTATUS XhciGetNextEventTrb(PXHCI_DEVICE XhciDevice, PTRB_RING_HANDLE TrbHandle);
 
+LOUSTATUS XhciAllocateTransferTrb(PXHCI_RING_MANAGER RingManager, PTRB_RING_HANDLE TrbHandle);
+
+void XhciEncodeGenericTransferTrb(PXHCI_GENERIC_TRB TransferTrb, UINT32 Dword0, UINT32 Dword1, UINT32 Dword2, UINT32 Dword3);
+
+DWORD XhciExecutionEngine(PVOID Data);
+
+void XhciDeInitializeTransferRingManager(PXHCI_DEVICE XhciDevice, PXHCI_RING_MANAGER TransferRing);
+
+
+void XhciParseEventWaitorList(PXHCI_DEVICE XhciDevice, PTRB_RING_HANDLE RingHandle);
+LOUSTATUS XhciQueueEventWaitor(PXHCI_DEVICE XhciDevice, PXHCI_EVENT_WAITOR Waitor, UINT8 TrbType, UINT64 Parameter, SIZE Timeout);
+void XhciDeQueueEventWaitor(PXHCI_DEVICE XhciDevice, PXHCI_EVENT_WAITOR Waitor);
+LOUSTATUS XhciWaitForEvent(PXHCI_EVENT_WAITOR Waitor);
 
 #endif
 
