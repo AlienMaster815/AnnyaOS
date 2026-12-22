@@ -25,6 +25,7 @@ typedef struct  _LOUQ{
     mutex_t                     LouQtex;
     LOUSTATUS                   Status;
     ATOMIC_BOOLEAN              InQueue;
+    ATOMIC_BOOLEAN              FinishedQueue;
     struct _LOUQ_COMPLETION*    Completion;
 }LOUQ, * PLOUQ;
 

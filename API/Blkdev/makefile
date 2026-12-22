@@ -5,7 +5,8 @@ SRC = Blkdev.c \
 		Blkman.c \
 		Read.c \
 		Write.c \
-		Lnkman.c
+		Lnkman.c \
+		Compare.c
 		
 CC = x86_64-w64-mingw32-gcc
 CFLAGS = -shared -m64 -nostdlib -nodefaultlibs -Wno-write-strings -O3 -mconsole --entry=BlkDevEntry -fno-builtin -Wno-multichar -mabi=ms -mno-red-zone

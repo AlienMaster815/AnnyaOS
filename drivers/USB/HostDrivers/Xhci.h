@@ -1848,7 +1848,7 @@ typedef struct _XHCI_DEVICE{
     LOUQ_WORK                                       EventChainWork;
     mutex_t                                         EventWaitorLock;
     ListHeader                                      EventWaitorList;
-
+    PATOMIC_BOOLEAN                                 PortLocks;
     /*
     XARRAY                          DeviceContexts;
     PVOID                           VirtualScratchpadAddress;
@@ -1920,11 +1920,15 @@ DWORD XhciExecutionEngine(PVOID Data);
 
 void XhciDeInitializeTransferRingManager(PXHCI_DEVICE XhciDevice, PXHCI_RING_MANAGER TransferRing);
 
-
 void XhciParseEventWaitorList(PXHCI_DEVICE XhciDevice, PTRB_RING_HANDLE RingHandle);
 LOUSTATUS XhciQueueEventWaitor(PXHCI_DEVICE XhciDevice, PXHCI_EVENT_WAITOR Waitor, UINT8 TrbType, UINT64 Parameter, SIZE Timeout);
 void XhciDeQueueEventWaitor(PXHCI_DEVICE XhciDevice, PXHCI_EVENT_WAITOR Waitor);
 LOUSTATUS XhciWaitForEvent(PXHCI_EVENT_WAITOR Waitor);
+
+LOUSTATUS XhciQueueWork(PLOUQ_WORK NewWork);
+
+PXHCI_EVENT_WAITOR XhciAllocateEventWaitor();
+void XhciFreeEventWaitor(PXHCI_EVENT_WAITOR Waitor);
 
 #endif
 

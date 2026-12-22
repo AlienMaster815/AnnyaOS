@@ -11,3 +11,6 @@ EXPORTS
     BlkDevApiOpenBlockSegment
     BlkDevApiCloseBlockSegment
     BlkDevApiReadBlockSegment
+    BlkDevApiStrncmp
+    BlkDevApiStrcmp
+    BlkDevApiMemcmp

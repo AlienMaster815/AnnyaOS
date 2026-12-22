@@ -197,6 +197,8 @@ LOUSTATUS LouKePmCreateProcessEx(
         }
     }
 
+
+
     if(Section){
         HANDLE  ThreadOut;
     
@@ -240,7 +242,6 @@ LOUSTATUS LouKePmCreateProcessEx(
         Tmp->HeapCommit = CfiData->CfiObject.HeapCommit;
         Tmp->TlsData = LouKeCreateTlsArray(NewProcessObject->ProcessID, &Tmp->TlsCallbacks);
 
-
         LouKePsmCreateThreadForProcess(
             &ThreadOut,
             (HPROCESS)NewProcessObject,
@@ -251,7 +252,7 @@ LOUSTATUS LouKePmCreateProcessEx(
             31
         );
 
-        MutexSynchronize(&Tmp->Lock);
+        MutexSynchronizeNoBlocking(&Tmp->Lock);
         LouKeFree(Tmp->ModEntrys);
         LouKeFree(Tmp);
 

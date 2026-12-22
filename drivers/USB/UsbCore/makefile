@@ -7,6 +7,8 @@ SRC = UsbCore.cpp \
 		Devices.cpp \
 		Pipes.cpp \
 		Memory.cpp \
+		Descriptors.cpp \
+		UsbMassStorage.cpp \
 		Commands/Control.cpp \
 		Commands/ControlStart.cpp \
 		Commands/ControlEnd.cpp \

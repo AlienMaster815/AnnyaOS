@@ -14,6 +14,8 @@ typedef struct _LOUSINE_EVENT_OBJECT{
     PTHREAD             Waitor;
     PLOUQ_WORK_QUEUE    OptionalWakeQueue;
     LOUQ_WORK           WakeupWork;
+    ATOMIC_BOOLEAN      IgnoreEvent;
+    ATOMIC_BOOLEAN      EventDone;
 }LOUSINE_EVENT_OBJECT, * PLOUSINE_EVENT_OBJECT;
 
 #ifndef _USER_MODE_CODE_

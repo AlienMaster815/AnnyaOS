@@ -23,13 +23,10 @@ typedef enum _LOU_FILE_TYPE{
     LOU_FILE_COFF           = 1,
 }LOU_FILE_TYPE;
 
-#define FOPEN_KERNEL_GENERIC_MEMORY     0
-#define FOPEN_KERNEL_DMA_MEMORY         1
-#define FOPEN_USER_GENERIC_MEMORY       2
-#define FOPEN_USER_DMA_MEMORY           3
-#define FOPEN_MEMORY_FLAGS_MASK         0x03
-#define FOPEN_CREATE_ON_FDNE            (1 << 2)
-#define FOPEN_READ_ONLY                 (1 << 3)
+
+#define FOPEN_CREATE_ON_FDNE            (1 << 0)
+#define FOPEN_READ                      (1 << 1)
+#define FOPEN_WRITE                     (1 << 2)
 
 #ifndef _USER_MODE_CODE_
 

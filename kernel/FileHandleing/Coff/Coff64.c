@@ -101,8 +101,8 @@ LOUSTATUS Coff64CommitSection(
 static bool LoadCoffLoadSupport(string Path, string System){
     HANDLE SectionHandle;
     string File = LouKeAddFileToPath(Path, System);
-    FILE* NewCoff = LouKeZwOpenFile(File, FOPEN_KERNEL_GENERIC_MEMORY);
-
+    FILE* NewCoff = LouKeZwOpenFile(File, FOPEN_READ);
+    
     if(!NewCoff){
         return false;
     }
@@ -138,10 +138,11 @@ UNUSED void EnableCoffImageProtection(
     PCOFF_IMAGE_HEADER PeImageHeader = CfiObject->ImageHeader; 
     UNUSED UINT64 LoadedAddress = (UINT64)CfiObject->LoadedAddress;
     UNUSED UINT64 PhysicalLoadedAddress = (UINT64)CfiObject->PhysicalLoadedAddress;
-    
+        
     size_t SectionCount = PeImageHeader->StandardHeader.NumberOfSections;
     CfiObject->SectionMapping = LouKeMallocArray(UINT64, SectionCount, KERNEL_GENERIC_MEMORY);
     for(size_t i = 0; i < SectionCount; i++){
+
         UINT64 PageFlags = (CfiObject->KernelObject ? 0 : USER_PAGE);
         
         UINT32 SectionCharacteristics = PeImageHeader->OptionalHeader.PE64.SectionTables[i].Characteristics;
@@ -196,6 +197,7 @@ UNUSED void EnableCoffImageProtection(
             );
         }
     }    
+
 }
 
 void UnpackCoffImage(
@@ -658,9 +660,16 @@ LOUSTATUS LouKeLoadCoffImage64(
         LouPrint("SEH Data:%h :: Seh Item Count:%d\n", SehTable, SehItemCount);
     }
 
+
     EnableCoffImageProtection(CfiObject);
         
-    LouPrint("%s Loaded At Address:%h\n", CfiObject->FormalName, CfiObject->LoadedAddress);
+    if(CfiObject->FormalName){
+        LouPrint("%s Loaded At Address:%h\n", CfiObject->FormalName, CfiObject->LoadedAddress);
+    }else{
+        //TODO:
+        LouPrint("TODO:LouKeLoadCoffImage64():GetPathName\n");
+    }
+
 
     return STATUS_SUCCESS;
 }

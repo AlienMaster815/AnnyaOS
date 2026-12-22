@@ -191,3 +191,33 @@ void InitializeFileSystemManager(){
 BOOLEAN LouKeIsSystemDiskMounted(){
     return SystemDisk ? true : false;
 }
+
+LOUSTATUS LouKeGetMountedFileSystem(
+    LOUSINE_KERNEL_DRIVE_ID             DriveID, 
+    PLOUSINE_KERNEL_MOUNTED_FILESYSTEM* Out
+){
+    LOUSINE_KERNEL_DRIVE_ID UpperDriveID = toupper(DriveID);
+    if((UpperDriveID < 'A') || (UpperDriveID > 'Z') || (!Out)){
+        return STATUS_INVALID_PARAMETER;
+    }
+    if(UpperDriveID == 'C'){
+        MutexLock(&SystemDisk->FileSystemLock);
+        *Out = SystemDisk;
+        goto _DONE;
+    }
+
+    LouPrint("LouKeGetMountedFileSystem()\n");
+    while(1);
+_DONE:
+    return STATUS_SUCCESS;
+}
+
+LOUSTATUS LouKePutMountedFileSystem(
+    PLOUSINE_KERNEL_MOUNTED_FILESYSTEM FileSystem
+){
+    if(!FileSystem){
+        return STATUS_INVALID_PARAMETER;
+    }
+    MutexUnlock(&FileSystem->FileSystemLock);
+    return STATUS_SUCCESS;
+}

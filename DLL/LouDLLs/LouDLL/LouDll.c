@@ -400,6 +400,11 @@ void LouCALL(
 
 static int i = 0;
 
+ANNA_EXPORT void LouMutexUnblock(PMUTEX Mutex){
+    UINT64 KulaPacket[2] = {0x00, (UINT64)Mutex};
+    LouCALL(LOUUNBLOCKMUTEX, (uint64_t)&KulaPacket[0], 0);
+}
+
 LOUDLL_API
 void AnnyaUserThreadStub(DWORD(*Work)(PVOID), PVOID Param, PVOID Thread){
     LouPrint("User Thread:%h Has Started\n", Thread);

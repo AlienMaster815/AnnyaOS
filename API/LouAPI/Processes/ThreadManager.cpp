@@ -5,6 +5,9 @@
 LOUAPI uint64_t GetTscMaster();
 LOUAPI uint64_t read_tsc(void);
 
+
+
+
 LOUAPI
 PGENERIC_THREAD_DATA
 LouKeGetCurrentThreadData();
@@ -469,9 +472,7 @@ LOUAPI PGENERIC_THREAD_DATA LouKeThreadIdToThreadData(UINT32 ThreadID){
 }
 
 
-void LouKeTsmDestroyThreadHandle(
-    PGENERIC_THREAD_DATA Thread
-);
+
 
 PGENERIC_THREAD_DATA TsmThreadSchedualManagerObject::TsmSchedual(){
     TsmHandleThreadWorkQueueData();
@@ -507,62 +508,7 @@ LOUSTATUS TsmThreadSchedualManagerObject::TsmInitializeSchedualerObject(
     return STATUS_SUCCESS;
 }
 
-void TsmThreadSchedualManagerObject::TsmDeasignThreadFromSchedual(PGENERIC_THREAD_DATA Thread){
-    LouKIRQL Irql;
 
-    PVOID FreeItem = 0x00;
-
-    UINT64 Limitors = this->LoadDistributer.TotalLimiters;
-
-    for(UINT64 i = 0; i < Limitors; i++){
-        if(!this->Threads[i]){
-            continue;
-        }
-
-        PTHREAD_RING CurrentThreadRing = this->Threads[i];
-        PTHREAD_RING TmpThreadRing = (PTHREAD_RING)CurrentThreadRing;
-        PTHREAD_RING TailRing = (PTHREAD_RING)TmpThreadRing->Peers.LastHeader;
-        if(CurrentThreadRing->ThreadData == Thread){
-            LouKeLockProcManager(&Irql);
-            if((PTHREAD_RING)CurrentThreadRing->Peers.NextHeader == CurrentThreadRing){
-                this->Threads[i] = 0x00;
-            }else{
-                this->Threads[i] = (PTHREAD_RING)CurrentThreadRing->Peers.NextHeader;
-                TailRing->Peers.NextHeader = CurrentThreadRing->Peers.NextHeader;
-                TmpThreadRing = (PTHREAD_RING)TailRing->Peers.NextHeader;
-                TmpThreadRing->Peers.LastHeader = (PListHeader)TailRing;
-            }
-            //LouKeFree(CurrentThreadRing);
-            FreeItem = (PVOID)CurrentThreadRing;
-            goto _DEASERT_FINISHED;
-        }
-        
-        TmpThreadRing = (PTHREAD_RING)CurrentThreadRing->Peers.NextHeader;
-        TailRing = (PTHREAD_RING)CurrentThreadRing;
-
-        while(TmpThreadRing != CurrentThreadRing){
-            if(TmpThreadRing->ThreadData == Thread){
-                LouKeLockProcManager(&Irql);
-                CurrentThreadRing = TmpThreadRing;
-                TailRing->Peers.NextHeader = TmpThreadRing->Peers.NextHeader;
-                TmpThreadRing = (PTHREAD_RING)TmpThreadRing->Peers.NextHeader;
-                TmpThreadRing->Peers.LastHeader = (PListHeader)TailRing;
-                //LouKeFree(CurrentThreadRing);
-                FreeItem = (PVOID)CurrentThreadRing;
-                goto _DEASERT_FINISHED;
-            }            
-            TailRing = TmpThreadRing;
-            TmpThreadRing = (PTHREAD_RING)TmpThreadRing->Peers.NextHeader;
-        }
-
-    }
-
-    _DEASERT_FINISHED:
-    LouKeUnlockProcManager(&Irql);
-    if(FreeItem){
-        LouKeFree(FreeItem);
-    }
-}
 
 
 LOUAPI void LouKeThreadSleepEx(SIZE Ms, BOOLEAN Yeild){
@@ -582,9 +528,7 @@ LOUAPI void LouKeThreadSleepEx(SIZE Ms, BOOLEAN Yeild){
     LouKeRaiseIrql(HIGH_LEVEL, &cIrql);
     LouKeLockProcManager(&Irql);
     memset(&ThreadData->BlockTimeout, 0, sizeof(TIME_T));
-    if(ThreadData->State < THREAD_BLOCKED){
-        ThreadData->State = THREAD_BLOCKED;
-    }
+    ThreadData->State = THREAD_BLOCKED;
     LouKeGetFutureTime(&Time, Ms);
     memcpy(&ThreadData->BlockTimeout, &Time, sizeof(TIME_T));
     LouKeUnlockProcManager(&Irql);
@@ -609,30 +553,37 @@ LouKeYieldExecution(){
     ApicHalConfigureYeildExecution();
 }
 
-
-LOUAPI void LouKeUnblockThread(PTHREAD Thread){
-    LouKIRQL Irql;
+LOUAPI void LouKeUnblockThreadNs(PTHREAD Thread){
     PGENERIC_THREAD_DATA ThreadData = (PGENERIC_THREAD_DATA)Thread;
     if(!ThreadData){
         LouPrint("LouKeUnblockThread():HERE\n");
         while(1);
     }
-    LouKeLockProcManager(&Irql);
     memset(&ThreadData->BlockTimeout, 0, sizeof(TIME_T));
-    ThreadData->State = THREAD_READY;    
+    ThreadData->State = THREAD_READY;   
+}
+
+LOUAPI void LouKeUnblockThread(PTHREAD Thread){
+    LouKIRQL Irql;
+    LouKeLockProcManager(&Irql);
+    LouKeUnblockThreadNs(Thread);
     LouKeUnlockProcManager(&Irql);
 }
 
-LOUAPI void LouKeBlockThreadNoYield(PTHREAD Thread){
-    LouKIRQL Irql;
+LOUAPI void LouKeBlockThreadNoYieldNs(PTHREAD Thread){
     PGENERIC_THREAD_DATA ThreadData = (PGENERIC_THREAD_DATA)Thread;
     if(!ThreadData){
         LouPrint("LouKeBlockThreadNoYield():HERE\n");
         while(1);
     }
-    LouKeLockProcManager(&Irql);
     memset(&ThreadData->BlockTimeout, 0, sizeof(TIME_T));
-    ThreadData->State = THREAD_BLOCKED;    
+    ThreadData->State = THREAD_BLOCKED;  
+}
+
+LOUAPI void LouKeBlockThreadNoYield(PTHREAD Thread){
+    LouKIRQL Irql;
+    LouKeLockProcManager(&Irql);
+    LouKeBlockThreadNoYieldNs(Thread);
     LouKeUnlockProcManager(&Irql);
 }
 
@@ -648,32 +599,19 @@ LOUAPI void LouKeBlockThread(PTHREAD Thread){
     LouKeLowerIrql(Irql);
 }
 
+void TsmThreadSchedualManagerObject::TsmHandleDeasignmentQueue(){
 
-LOUAPI DWORD LouKeThreadManagerDemon(PVOID Params){
-    UNUSED INTEGER Processors = GetNPROC();
-
-    while(1){
-        //PGENERIC_THREAD_DATA TmpThreadHandle = &MasterThreadList;
-        //while(TmpThreadHandle->Peers.NextHeader){
-        //    TmpThreadHandle = (PGENERIC_THREAD_DATA)TmpThreadHandle->Peers.NextHeader;
-        //    if((TmpThreadHandle->State == THREAD_TERMINATED) && (TmpThreadHandle->Resting)){
-        //        PGENERIC_PROCESS_DATA ProcessData = TmpThreadHandle->Process;         
-        //        if(ProcessData){
-        //            for(INTEGER i = 0 ; i < Processors; i++){
-        //                if(IS_PROCESSOR_AFFILIATED(TmpThreadHandle->AfinityBitmap, i)){
-        //                    ProcessData->ThreadObjects[i].TsmDeasignThreadFromSchedual(TmpThreadHandle);
-        //                }
-        //            }
-        //        }
-        //        LouKeSchedDbgPrint("Thread:%d Has Retired\n", TmpThreadHandle->ThreadID);
-        //        LouKeTsmDestroyThreadHandle(TmpThreadHandle);
-        //    }
-        //}
-        //asm("hlt");
-        LouKeYieldExecution();
+    LouKIRQL Irql;
+    PTHREAD_RING TmpThreadHandle;
+    PTHREAD_RING TmpThreadHandleSafe;
+    LouKeLockProcManager(&Irql);
+    ForEachListEntrySafe(TmpThreadHandle, TmpThreadHandleSafe, &this->ThreadWorkDeQueue.Peers, Peers){
+        LouKeTsmDestroyThreadRing(TmpThreadHandle);
     }
-    return -1;
+    LouKeUnlockProcManager(&Irql);
 }
+
+
 
 KERNEL_EXPORT UINT64 LouKeGetThreadIdentificationFromThreadHandle(PTHREAD ThreadHandle){
     PGENERIC_THREAD_DATA ThreadData = (PGENERIC_THREAD_DATA)ThreadHandle;
@@ -761,6 +699,7 @@ PGENERIC_THREAD_DATA TsmThreadSchedualManagerObject::TsmGetNextFreeThread(){
                         this->Threads[NextRing] = 0x00;
                         LouKeListDeleteItem(&TmpRing->Peers);
                         LouKeListAddTail(&TmpRing->Peers, &this->ThreadWorkDeQueue.Peers);
+                        LouKeReleaseReference(&Thread->Reference);
                         AtomicUnlock(&this->ThreadWorkDeQueueLock.Lock);                        
                         AtomicUnlock(&Thread->LockOutTagOut);
                         if(TmpRing != ForwardRing){

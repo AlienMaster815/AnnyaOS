@@ -39,12 +39,28 @@ LouKeCreateSrcuObject(
 }
 
 KERNEL_EXPORT
+void 
+LouKeDestroySrcuObject(
+    PSRCU_OBJECT    SrcuObject
+){  
+    if(!SrcuObject){
+        return;
+    }
+    LouKeFree(SrcuObject->Items[SRCU_WRITE_COPY_POINTER]);
+    LouKeFree(SrcuObject->Items[SRCU_READ_COPY_POINTER]);
+    LouKeFree(SrcuObject);
+}
+
+KERNEL_EXPORT
 PVOID 
 LouKeSrcuReadObjectAcquire(
     PSRCU_OBJECT SrcuObject
 ){
+    MutexLock(&SrcuObject->AntiToctouLock);
     MutexSynchronizeNoBlocking(&SrcuObject->ReadLock); //this function dosent block instead it yeilds if mutex is locked
     LouKeAtomicIncrement(&SrcuObject->Readers);
+    MutexUnlock(&SrcuObject->AntiToctouLock);
+
     return SrcuObject->Items[SRCU_READ_COPY_POINTER];
 }
 
@@ -65,11 +81,16 @@ LouKeSrcuWriteObjectAcquire(
     return SrcuObject->Items[SRCU_WRITE_COPY_POINTER];
 }
 
-void LouKeSrcuWriteObjectRelease(PSRCU_OBJECT SrcuObject){
+KERNEL_EXPORT
+void 
+LouKeSrcuWriteObjectRelease(PSRCU_OBJECT SrcuObject){
+    MutexLock(&SrcuObject->AntiToctouLock);
     MutexLock(&SrcuObject->ReadLock); //lock new readers
     while(LouKeGetAtomic(&SrcuObject->Readers)){ //wait for all Other readers to leave
         LouKeYieldExecution();
     } 
+    MutexUnlock(&SrcuObject->AntiToctouLock);
+
     memcpy(SrcuObject->Items[SRCU_READ_COPY_POINTER], SrcuObject->Items[SRCU_WRITE_COPY_POINTER], SrcuObject->ItemSize); //copy writer data to reader data
     //memory fences happen in the unlocks
     MutexUnlock(&SrcuObject->ReadLock);

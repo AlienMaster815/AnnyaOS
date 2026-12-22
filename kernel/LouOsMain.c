@@ -15,7 +15,7 @@ uintptr_t RBP_Current;
 -- with allocation functions
 */
 
-string KERNEL_VERSION = "0.7.04";
+string KERNEL_VERSION = "0.7.05";
 
 string KERNEL_ARCH = "64-BIT";
 
@@ -375,10 +375,10 @@ void LouOsKrnlStart(
     //Update the registry compiler for the modern Pool allocations
     //TODO: stub LdmCore.h 
 
-    LouPrint("Successful Boot\n");
+    //LouPrint("Successful Boot\n");
     //LouKeThreadSleep(2000);
     //LouKeSystemShutdown(ShutdownReboot);
-    while(1);
+    //while(1);
 
     PLOUSINE_ACCESS_TOKEN AccessToken = 0x00;
 
@@ -407,7 +407,7 @@ void LouOsKrnlStart(
 
     LouPrint("Session Manager:%s\n", PathKey);    
 
-    FILE* AsmssExe = LouKeZwOpenFile(PathKey, FOPEN_KERNEL_GENERIC_MEMORY);
+    FILE* AsmssExe = LouKeZwOpenFile(PathKey, FOPEN_READ);
     if(!AsmssExe){
         LouPrint("ERROR Unable To Open File\n");
         goto _SESSION_MANAGER_LAUNCH_FAILURE;
@@ -489,18 +489,14 @@ void LouOsKrnlStart(
 //Check on NULL references as i go through code : I Updated How The Memory Manager Handles Errors
 //Add mutex to the registry keys and a close function
 //tighten read only security
-//add a schedualer stop for DISPATCH_LEVEL
 
 //BUGS TO FIX:
 
-//58015
 
 /*	
-USB 1.1 (UHCI / OHCI)	Moderate	Fits here (simpler linked list design).
 PCI Sound Cards	Moderate	
 Intel 8254x NIC	Moderate	
 USB 2.0 (EHCI)	Moderate-to-Hard	Fits here (periodic/asynchronous queues).
-USB 3.0+ (xHCI)	Harder	Fits here (TRBs, ring buffers).
 PCI Storage (NVMe)	Harder	
 GPUs	Hardest	
 PCIe FPGA Cards	Hardest	

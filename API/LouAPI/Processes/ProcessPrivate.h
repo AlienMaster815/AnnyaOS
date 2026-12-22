@@ -93,6 +93,7 @@ typedef enum {
 typedef struct _GENERIC_THREAD_DATA{
     ListHeader                      Peers; //thread manager chain
     ListHeader                      WaitQueue;
+    ListHeader                      WaitingForDeletion;
     KERNEL_REFERENCE                Reference;
     ATOMIC_LOCK                     LockOutTagOut;
     thread_state_t                  State;
@@ -179,7 +180,6 @@ typedef class TsmThreadSchedualManagerObject{
         spinlock_t                          ThreadWorkDeQueueLock;
         THREAD_RING                         ThreadWorkDeQueue;
         PTHREAD_RING                        Threads[THREAD_PRIORITY_RINGS];
-        PGENERIC_THREAD_DATA                IdleTask;
         void                                TsmHandleThreadWorkQueueData();
         PGENERIC_THREAD_DATA                TsmGetNextFreeThread();
 
@@ -187,6 +187,7 @@ typedef class TsmThreadSchedualManagerObject{
         void                                TsmSetThreadSystemState(PGDT_RECORD GdtRecord, PGENERIC_THREAD_DATA Thread);
         PGENERIC_THREAD_DATA                TsmGetNext(PGENERIC_THREAD_DATA CurrentThread, bool ProcessChange);
     public:
+        PGENERIC_THREAD_DATA                IdleTask;
         LOUSTATUS                           TsmInitializeSchedualerObject(
                                                 UINT64                          ProcessorID, 
                                                 struct _GENERIC_PROCESS_DATA*   ProcessData,
@@ -194,6 +195,7 @@ typedef class TsmThreadSchedualManagerObject{
                                                 UINT64                          DistributerIncrementation
                                             );
         PGENERIC_THREAD_DATA                TsmSchedual();
+        void                                TsmHandleDeasignmentQueue();
         PGENERIC_THREAD_DATA                TsmYeild(PGENERIC_THREAD_DATA CurrentThread, bool ProcessChange);
         void                                TsmDeasignThreadFromSchedual(PGENERIC_THREAD_DATA Thread);
         void                                TsmAssignThreadWorkQueueData(PTHREAD_RING ProcessRing);
@@ -204,6 +206,7 @@ typedef class TsmThreadSchedualManagerObject{
 
 typedef struct _GENERIC_PROCESS_DATA{
     ListHeader                              Peers;
+    ListHeader                              WaitingForDeletion;
     KERNEL_REFERENCE                        Reference;
     struct _GENERIC_PROCESS_DATA*           ParentProcess;
     string                                  ProcessName;

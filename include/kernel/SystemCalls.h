@@ -63,6 +63,8 @@ extern "C" {
 #define LOUGETGLOBALOBJECT                      51
 #define LOUDELETEATOM                           52
 #define LOUGETGLOBALOBJECTFROMATOM              53
+#define LOUUNBLOCKMUTEX                         54
+
 
 //TODO Move The following to IOCTL 
 /*#define LOU_KE_ISCSI_CREATE_SESSION

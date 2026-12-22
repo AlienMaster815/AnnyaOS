@@ -5,8 +5,6 @@ void UsbCoreHcdIoQueueManager(PVOID Params){
     PUSB_HCD_OBJECT HcdObject = (PUSB_HCD_OBJECT)(UINT8*)Params;
     BOOLEAN CommandPolled;
     PUSB_TRANSFER_OBJECT TransferObject;    
-    PUSB_TRANSFER_OBJECT TransferObjectSafe;
-    BOOLEAN NewHandofEntries;
     while(1){
         MutexLock(&HcdObject->IoQueueLock);
         TransferObject = ListItemToTypeOrNull(HcdObject->IoQueueItems.NextHeader, USB_TRANSFER_OBJECT, Peers);
@@ -15,72 +13,43 @@ void UsbCoreHcdIoQueueManager(PVOID Params){
             LouKeBlockThread(Thread);
             continue;
         }
-        NewHandofEntries = false;
-        MutexLock(&HcdObject->HandoffLock);
-        ForEachListEntrySafe(TransferObject, TransferObjectSafe, &HcdObject->IoQueueItems, Peers){
-            HcdObject->Operations->CommitTransfer(TransferObject);
+        TransferObject->CompletionStatus = HcdObject->Operations->CommitTransfer(TransferObject);
+        if(TransferObject->CompletionStatus != STATUS_SUCCESS){
             LouKeListDeleteItem(&TransferObject->Peers);
-            LouKeListAddTail(&TransferObject->Peers, &HcdObject->HandoffQueue);
-            NewHandofEntries = true;
+            LouKeDmaSignalDmaFence(&TransferObject->Transfer->DmaFence);
+            goto _NEXT_ITEM;
         }
-        MutexUnlock(&HcdObject->HandoffLock);
-        MutexUnlock(&HcdObject->IoQueueLock);
-        if(NewHandofEntries){
-            LouKeUnblockThread(HcdObject->IoDeQueueManager);
-        }
-    }
-}
-
-
-void UsbCoreHcdIoDeQueueManager(PVOID Params){
-    PTHREAD Thread = LouKeGetCurrentThreadHandle();
-    PUSB_HCD_OBJECT HcdObject = (PUSB_HCD_OBJECT)(UINT8*)Params;
-    BOOLEAN CommandPolled;
-    PUSB_TRANSFER_OBJECT TransferObject;
-    PUSB_TRANSFER_OBJECT TransferObjectSafe;
-    LOUSTATUS CmdStatus;
-    while(1){
-        MutexLock(&HcdObject->HandoffLock);
-        if(HcdObject->HandoffQueue.NextHeader){
-            LouKeListAddTail(HcdObject->HandoffQueue.NextHeader, &HcdObject->IoDeQueueItems);
-            LouKeListDeleteAll(&HcdObject->HandoffQueue);
-        }
-        MutexUnlock(&HcdObject->HandoffLock);
-            
-        MutexLock(&HcdObject->IoDeQueueLock);
-        TransferObject = ListItemToTypeOrNull(HcdObject->IoDeQueueItems.NextHeader, USB_TRANSFER_OBJECT, Peers);
-        if(!TransferObject){
-            MutexUnlock(&HcdObject->IoDeQueueLock);
-            LouKeBlockThread(Thread);
-            continue;
-        }
-        ForEachListEntrySafe(TransferObject, TransferObjectSafe, &HcdObject->IoDeQueueItems, Peers){
+        TransferObject->CompletionStatus = STATUS_NO_WORK_DONE;
+        while(TransferObject->CompletionStatus == STATUS_NO_WORK_DONE){
             TransferObject->CompletionStatus = HcdObject->Operations->GetTransferStatus(TransferObject);
-            if(TransferObject->CompletionStatus != STATUS_NO_WORK_DONE){
-                LouKeListDeleteItem(&TransferObject->Peers);
-                LouKeDmaSignalDmaFence(&TransferObject->Transfer->DmaFence);
-            }
+            LouKeYieldExecution();        
         }
-        MutexUnlock(&HcdObject->IoDeQueueLock);
+        LouKeListDeleteItem(&TransferObject->Peers);
+        LouKeDmaSignalDmaFence(&TransferObject->Transfer->DmaFence);
+    _NEXT_ITEM:
+        MutexUnlock(&HcdObject->IoQueueLock);
     }
 }
 
-void UsbCoreCommitUsbTransferToCommandEngine(
+LOUSTATUS UsbCoreCommitUsbTransferToCommandEngine(
     PUSB_TRANSFER_OBJECT    TransferObject,
     int                     MsTimeout
 ){
-
     LouKeSetupDmaTransferFence(TransferObject->Transfer, MsTimeout);
     PUSB_HCD_OBJECT HcdObject = TransferObject->UsbDevice->Hcd;
     LouKIRQL Irql;
     LOUSTATUS Status;
     if(HcdObject->Operations->PrepTransfer){
-        HcdObject->Operations->PrepTransfer(TransferObject);
+        Status = HcdObject->Operations->PrepTransfer(TransferObject);
+        if(Status != STATUS_SUCCESS){
+            return Status;
+        }
     }
     MutexLock(&HcdObject->IoQueueLock);
     LouKeListAddTail(&TransferObject->Peers, &HcdObject->IoQueueItems);
     MutexUnlock(&HcdObject->IoQueueLock);
     LouKeUnblockThread(HcdObject->IoQueueManager);
+    return STATUS_SUCCESS;
 }
 
 LOUSTATUS 
@@ -88,9 +57,17 @@ UsbCoreFenceTransferObject(
     PUSB_TRANSFER_OBJECT    TransferObject
 ){
     PUSB_HCD_OBJECT HcdObject = TransferObject->UsbDevice->Hcd;
-    LOUSTATUS Status = LouKeFenceDmaTransfer(TransferObject->Transfer);
+    LOUSTATUS Status = LouKeFenceDmaTransfer(TransferObject->Transfer);    
+    if(LouKeListItemInList(&TransferObject->Peers)){
+        MutexLock(&HcdObject->IoQueueLock);
+        LouKeListDeleteItem(&TransferObject->Peers);
+        MutexUnlock(&HcdObject->IoQueueLock);
+    }
     LOUSTATUS CompletionStatus = TransferObject->CompletionStatus;
     LouKeFinishDmaTransferFence(TransferObject->Transfer);
+    if(HcdObject->Operations->CleanupTransfer){
+        HcdObject->Operations->CleanupTransfer(TransferObject);
+    }
     if(CompletionStatus != STATUS_SUCCESS){
         return CompletionStatus;
     }

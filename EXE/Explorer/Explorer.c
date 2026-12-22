@@ -8,15 +8,17 @@ LOUSTATUS AnnyaExplorerProcessStartup(HANDLE Peb){
     
     LouPrint("Hello Annya OS Explorer\n");
     
-    WINDOW_CLASS_EX_W NewWindowClass = {0};
+    //WINDOW_CLASS_EX_W NewWindowClass = {0};
 
-    NewWindowClass.WindowProcedure = NewWindowProc;
-    NewWindowClass.ClassName = L"MyNewClass";
+    //NewWindowClass.WindowProcedure = NewWindowProc;
+    //NewWindowClass.ClassName = L"MyNewClass";
 
-    RegisterClassExW(&NewWindowClass);
+    //RegisterClassExW(&NewWindowClass);
 
     LouPrint("Annya OS Explorer Successfully Initialized\n");
-    while(1);
+    while(1){
+        LouYeildExecution();
+    }
     return 0x00;
 }
 

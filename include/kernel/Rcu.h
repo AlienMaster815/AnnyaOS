@@ -7,6 +7,7 @@
 
 typedef struct _SRCU_OBJECT{
     atomic_t        Readers;
+    mutex_t         AntiToctouLock;
     mutex_t         ReadLock;
     mutex_t         WriteLock;
     PVOID           Items[2];
@@ -28,6 +29,14 @@ LouKeCreateSrcuObject(
 );
 
 KERNEL_EXPORT
+void 
+LouKeDestroySrcuObject(
+    PSRCU_OBJECT    SrcuObject
+);
+
+#define LouKeCreateSrcuObjectFromType(Out, Type, Flags) LouKeCreateSrcuObject(Out, sizeof(Type), GET_ALIGNMENT(Type), Flags)
+
+KERNEL_EXPORT
 PVOID 
 LouKeSrcuReadObjectAcquire(
     PSRCU_OBJECT SrcuObject
@@ -44,5 +53,9 @@ PVOID
 LouKeSrcuWriteObjectAcquire(
     PSRCU_OBJECT SrcuObject
 );
+
+KERNEL_EXPORT
+void 
+LouKeSrcuWriteObjectRelease(PSRCU_OBJECT SrcuObject);
 
 #endif

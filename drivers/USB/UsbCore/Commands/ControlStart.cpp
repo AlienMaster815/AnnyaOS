@@ -88,7 +88,11 @@ LOUSTATUS _UsbCoreDeviceRequestGetDescriptorStart(
     Setup[6] = DescriptorLength & 0xFF;
     Setup[7] = (DescriptorLength >> 8) & 0xFF;
         
-    UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
+    Status = UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
+    if(Status != STATUS_SUCCESS){
+        UsbCoreFreeUsbControlTransfer(NewTransfer);   
+        return Status;
+    }
 
     return STATUS_SUCCESS;
 }
@@ -152,7 +156,11 @@ LOUSTATUS _UsbCoreDeviceRequestSetDescriptorStart(
     Setup[6] = DescriptorLength & 0xFF;
     Setup[7] = (DescriptorLength >> 8) & 0xFF;
         
-    UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
+    Status = UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
+    if(Status != STATUS_SUCCESS){
+        UsbCoreFreeUsbControlTransfer(NewTransfer);   
+        return Status;
+    }
 
     return STATUS_SUCCESS;
 }
@@ -210,7 +218,11 @@ LOUSTATUS _UsbCoreDeviceRequestGetConfigurationStart(
     Setup[6] = 1;
     Setup[7] = 0;
         
-    UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
+    Status = UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
+    if(Status != STATUS_SUCCESS){
+        UsbCoreFreeUsbControlTransfer(NewTransfer);   
+        return Status;
+    }
 
     return STATUS_SUCCESS;
 }
@@ -254,7 +266,11 @@ LOUSTATUS _UsbCoreDeviceRequestSetConfigurationStart(PUSB_TRANSFER_OBJECT* OutOb
     Setup[6] = 0;
     Setup[7] = 0;
         
-    UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
+    Status = UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
+    if(Status != STATUS_SUCCESS){
+        UsbCoreFreeUsbControlTransfer(NewTransfer);   
+        return Status;
+    }
 
     return STATUS_SUCCESS;
 }
@@ -298,7 +314,11 @@ _UsbCoreDeviceRequestGetInterfaceStart(
     Setup[6] = 1;
     Setup[7] = 0;
 
-    UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
+    Status = UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
+    if(Status != STATUS_SUCCESS){
+        UsbCoreFreeUsbControlTransfer(NewTransfer);   
+        return Status;
+    }
 
     return STATUS_SUCCESS;
 }
@@ -351,7 +371,11 @@ _UsbCoreDeviceRequestSetInterfaceStart(
     Setup[6] = 0;
     Setup[7] = 0;
 
-    UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
+    Status = UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
+    if(Status != STATUS_SUCCESS){
+        UsbCoreFreeUsbControlTransfer(NewTransfer);   
+        return Status;
+    }
 
     return STATUS_SUCCESS;
 }
@@ -408,7 +432,11 @@ _UsbCoreDeviceRequestClearFeatureStart(
     Setup[6] = 0;
     Setup[7] = 0;
 
-    UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
+    Status = UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
+    if(Status != STATUS_SUCCESS){
+        UsbCoreFreeUsbControlTransfer(NewTransfer);   
+        return Status;
+    }
 
     return STATUS_SUCCESS;
 }
@@ -474,7 +502,11 @@ _UsbCoreDeviceRequestSetFeatureStart(
     Setup[6] = 0;
     Setup[7] = 0;
 
-    UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
+    Status = UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
+    if(Status != STATUS_SUCCESS){
+        UsbCoreFreeUsbControlTransfer(NewTransfer);   
+        return Status;
+    }
 
     return STATUS_SUCCESS;
 }
@@ -533,7 +565,11 @@ _UsbCoreDeviceRequestGetStatusStart(
     Setup[6] = 2;
     Setup[7] = 0;
 
-    UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
+    Status = UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
+    if(Status != STATUS_SUCCESS){
+        UsbCoreFreeUsbControlTransfer(NewTransfer);   
+        return Status;
+    }
 
     return STATUS_SUCCESS;
 }
@@ -588,7 +624,11 @@ _UsbCoreDeviceRequestSyncFrameStart(
     Setup[6] = 2;
     Setup[7] = 0;
 
-    UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
+    Status = UsbCoreCommitUsbTransferToCommandEngine(NewTransfer, 5000);
+    if(Status != STATUS_SUCCESS){
+        UsbCoreFreeUsbControlTransfer(NewTransfer);   
+        return Status;
+    }
 
     return STATUS_SUCCESS;
 }

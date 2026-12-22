@@ -37,7 +37,33 @@ LOUSTATUS UsbCoreCreateDualDirectionEndpoint(PUSB_PIPE_OBJECT Pipe){
             return Status;
         }
     }
-    LouPrint("UsbCoreCreateDualDirectionEndpoint():STATUS_SUCCESS\n");
+    //LouPrint("UsbCoreCreateDualDirectionEndpoint():STATUS_SUCCESS\n");
+    return STATUS_SUCCESS;
+}
+
+LOUSTATUS UsbCoreDestroyDualDirectionEndpoint(PUSB_PIPE_OBJECT Pipe){
+    LOUSTATUS Status;
+    if(!(Pipe->PipeFlags & USB_PIPE_FLAGS_HAS_DUAL_DIRECTION)){
+        return STATUS_INVALID_PARAMETER;
+    }
+    PUSB_ENDPOINT_OBJECT InputEndpoint = Pipe->EndpointObject[USB_PIPE_FLAGS_IOFLAG_TO_VECTOR(USB_PIPE_FLAGS_HAS_INPUT)];
+    if(!InputEndpoint){
+        return STATUS_UNSUCCESSFUL;
+    }   
+    PUSB_HCD_OBJECT HcdObject = UsbGetHcdObjectFromEndpoint(InputEndpoint);
+
+    if(HcdObject->Operations->HcdDestroyEndpoint){
+        Status = HcdObject->Operations->HcdDestroyEndpoint(InputEndpoint);
+        if(Status != STATUS_SUCCESS){
+            LouPrint("UsbCoreDestroyDualDirectionEndpoint():Unable To Destroy Endpoint\n");
+            return Status;
+        }
+    }
+
+    InputEndpoint->PipeObject = 0x00;
+    InputEndpoint->MaxPacketSize = 0x00;
+
+    //LouPrint("UsbCoreDestroyDualDirectionEndpoint():STATUS_SUCCESS\n");
     return STATUS_SUCCESS;
 }
 
@@ -118,4 +144,10 @@ LOUSTATUS UsbCoreChangeDevicesControlEndpointPacketSize(
         return STATUS_UNSUCCESSFUL;
     }   
     return UsbCoreChangeEndpointPacketSize(ControlEndpoint, PacketSize);
+}
+
+DRIVER_EXPORT BOOLEAN UsbCoreEndpointDeviceHandlingDisconnect(PUSB_ENDPOINT_OBJECT Endpoint){
+    LouPrint("UsbCoreEndpointDeviceHandlingDisconnect()\n");
+    while(1);
+    return false;
 }

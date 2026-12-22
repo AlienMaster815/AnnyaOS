@@ -305,6 +305,7 @@ LOUSTATUS PciEntry(){
     BYTE DbgValue = 0;
     LouKeReadRegistryByteValue(PciDebugKey, &DbgValue);
     PciDebugOn = DbgValue ? true : false;
+    LouKeCloseRegistryHandle(PciDebugKey);
 
     PciHalDbgPrint("PCI.SYS:PciEntry()\n");
 

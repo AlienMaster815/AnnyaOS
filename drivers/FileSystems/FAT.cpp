@@ -85,97 +85,41 @@ typedef uint8_t FINAL_VERDICT;
 #define FAT32       3
 #define FAT32_EXT   4
 
-LOUAPI
-void Fat12FileSystemClose(string FilePath, FILE* File, PLOUSINE_KERNEL_MOUNTED_FILESYSTEM LouKeFileSystem){
+LOUSTATUS Fat12FileSystemGetFileInfo(
+    PLOUSINE_KERNEL_MOUNTED_FILESYSTEM  LouKeFileSystem, 
+    LOUSTR                              PathAndFile, 
+    PLOUSINE_KERNEL_FILE_INFORMATION    OutFile
+){
 
-    LouPrint("Fat12FileSystemClose()\n");
-    while(1);
-}
-
-LOUAPI
-LOUSTATUS Fat12FileSystemOpen(string FilePath, PLOUSINE_KERNEL_MOUNTED_FILESYSTEM LouKeFileSystem, FILE** OutFile){
-
-    LouPrint("Fat12FileSystemOpen()\n");
+    LouPrint("Fat12FileSystemGetFileInfo()\n");
     while(1);
     return STATUS_SUCCESS;
 }
 
-LOUAPI
-LOUSTATUS Fat12FileSystemSeek(string FilePath, PLOUSINE_KERNEL_MOUNTED_FILESYSTEM LouKeFileSystem){
+LOUSTATUS Fat12FileSystemRead(
+    PLOUSINE_KERNEL_MOUNTED_FILESYSTEM  LouKeFileSystem, 
+    LOUSTR                              PathAndFile, 
+    SIZE                                BlockOffset, 
+    SIZE                                BlockCount, 
+    PVOID                               BlockData
+){
 
-    LouPrint("Fat12FileSystemSeek()\n");
+
+    LouPrint("Fat12FileSystemRead()\n");
     while(1);
     return STATUS_SUCCESS;
 }
 
-
-LOUAPI
-void Fat16FileSystemClose(string FilePath, FILE* File, PLOUSINE_KERNEL_MOUNTED_FILESYSTEM LouKeFileSystem){
-
-    LouPrint("Fat12FileSystemClose()\n");
-    while(1);
-}
-
-LOUAPI
-LOUSTATUS Fat16FileSystemOpen(string FilePath, PLOUSINE_KERNEL_MOUNTED_FILESYSTEM LouKeFileSystem, FILE** OutFile){
-
-    LouPrint("Fat16FileSystemOpen\n");
-    while(1);
-    return  STATUS_SUCCESS;
-}
-
-LOUAPI
-LOUSTATUS 
-Fat16FileSystemSeek(string FilePath, PLOUSINE_KERNEL_MOUNTED_FILESYSTEM LouKeFileSystem){
-
-    LouPrint("Fat16FileSystemSeek()\n");
-    while(1);
-    return STATUS_SUCCESS;
-}
+LOUSTATUS Fat12FileSystemWrite(
+    PLOUSINE_KERNEL_MOUNTED_FILESYSTEM  LouKeFileSystem, 
+    LOUSTR                              PathAndFile, 
+    SIZE                                BlockOffset, 
+    SIZE                                BlockCount, 
+    PVOID                               BlockData
+){
 
 
-LOUAPI
-void Fat32FileSystemClose(string FilePath, FILE* File, PLOUSINE_KERNEL_MOUNTED_FILESYSTEM LouKeFileSystem){
-
-    LouPrint("Fat32FileSystemClose()\n");
-    while(1);
-}
-
-LOUAPI
-FILE* Fat32FileSystemOpen(string FilePath, PLOUSINE_KERNEL_MOUNTED_FILESYSTEM LouKeFileSystem, FILE** OutFile){
-
-
-    LouPrint("Fat32FileSystemOpen");
-    while(1);
-    return STATUS_SUCCESS;
-}
-
-LOUAPI
-LOUSTATUS Fat32FileSystemSeek(string FilePath, PLOUSINE_KERNEL_FILESYSTEM FilesystemHandle){
-
-    LouPrint("Fat32FileSystemSeek()\n");
-    while(1);   
-    return STATUS_SUCCESS;
-}
-
-LOUAPI
-void Fat32ExtFileSystemClose(string FilePath, FILE* File, PLOUSINE_KERNEL_FILESYSTEM FilesystemHandle){
-
-    LouPrint("Fat32ExtFileSystemClose()\n");
-    while(1);   
-}
-
-LOUAPI
-LOUSTATUS Fat32ExtFileSystemOpen(string FilePath, PLOUSINE_KERNEL_MOUNTED_FILESYSTEM LouKeFileSystem, FILE** OutFile){
-
-    LouPrint("Fat32ExtFileSystemOpen\n");
-    while(1);
-    return STATUS_SUCCESS;
-}
-
-LOUAPI
-LOUSTATUS Fat32ExtFileSystemSeek(string FilePath, PLOUSINE_KERNEL_MOUNTED_FILESYSTEM LouKeFileSystem){
-    LouPrint("Fat32ExtFileSystemSeek()");
+    LouPrint("Fat12FileSystemWrite()\n");
     while(1);
     return STATUS_SUCCESS;
 }

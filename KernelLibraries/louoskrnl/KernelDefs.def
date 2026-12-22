@@ -162,6 +162,7 @@ EXPORTS
     EnforceSystemMemoryMap
     LouKeCreateDeviceSection
     LouKeOpenRegistryHandle
+    LouKeCloseRegistryHandle
     LouKeReadRegistryWordValue
     LouKeGetBootDevice
     LouKeRegisterEcsDriver
@@ -279,9 +280,11 @@ EXPORTS
     LouKeXaStore
     LouKeQueueInterruptWork 
     LouKeCreateSrcuObject
+    LouKeDestroySrcuObject
     LouKeSrcuReadObjectAcquire
     LouKeSrcuReadObjectRelease
     LouKeSrcuWriteObjectAcquire
+    LouKeSrcuWriteObjectRelease
     LouKeThreadSleep
     MutexBlock
     MutexUnblock
@@ -294,3 +297,7 @@ EXPORTS
     LouKeFenceEventObject
     LouKeSignalEventObject 
     LouKeDeInitializeEventObject
+    LouKeSwbInitializeStreamWindowBuffer
+    LouKeSwbSetStreamIndexor
+    LouKeSwbReadStream
+    LouKeSwbDeInitializeStreamWindowBuffer

@@ -8,16 +8,25 @@
 #include <LouDDK.h>
 #include <usb.h>
 
-typedef struct _USB_DEVICE_DESCRIPTOR_CACHE_OBJECT{
-    SIZE    DataSize;
-    UINT8*  Data;
-}USB_DEVICE_DESCRIPTOR_CACHE_OBJECT, * PUSB_DEVICE_DESCRIPTOR_CACHE_OBJECT;
 
 typedef struct _USB_DEVICE_UCD_PRIVATE_DATA{
-    XARRAY  Descriptors;
+    USB_DEVICE_CONNECTION_STATUS    ConnectionStatus;
+    UINT8*                          DeviceDescriptor;
+    SIZE                            DeviceDescriptorSize;
+    UINT8*                          ConfigDescriptor;
+    SIZE                            ConfigDescriptorSize;
 }USB_DEVICE_UCD_PRIVATE_DATA, * PUSB_DEVICE_UCD_PRIVATE_DATA;
 
-void UsbCoreCommitUsbTransferToCommandEngine(PUSB_TRANSFER_OBJECT TransferObject, int MsTimeout);
+typedef struct _USB_DEVICE_HOTPLUG_WORK{
+    LOUQ_WORK               HotplugWork;
+    union{
+        PUSB_HCD_OBJECT     HcdDevice;
+        PUSB_DEVICE_OBJECT  HubDevice;
+    };
+    SIZE                    PortNumber;
+}USB_DEVICE_HOTPLUG_WORK, * PUSB_DEVICE_HOTPLUG_WORK;
+
+LOUSTATUS UsbCoreCommitUsbTransferToCommandEngine(PUSB_TRANSFER_OBJECT TransferObject, int MsTimeout);
 LOUSTATUS UsbCoreFenceTransferObject(PUSB_TRANSFER_OBJECT TransferObject);
 
 LOUSTATUS UsbCoreAllocateUsbControlTransfer(PUSB_TRANSFER_OBJECT* OutTransfer, PUSB_DEVICE_OBJECT Device, PUSB_PIPE_OBJECT Pipe, ULONG TransferFlags, SIZE DataSize, SIZE DataAlignment);
@@ -57,11 +66,24 @@ LOUSTATUS _UsbCoreDeviceRequestSyncFrameStart(PUSB_TRANSFER_OBJECT* OutObject, P
 LOUSTATUS _UsbCoreDeviceRequestSyncFrameEnd(PUSB_TRANSFER_OBJECT TransferObject, UINT16* Out);
 
 LOUSTATUS UsbCoreCreateDefaultControlPipe(PUSB_DEVICE_OBJECT UsbDevice);
+LOUSTATUS UsbCoreDestroyDefaultControlPipe(PUSB_DEVICE_OBJECT UsbDevice);
 
-LOUSTATUS UsbCoreInitializeBootUsbDevice(PUSB_DEVICE_OBJECT DeviceObject);
+LOUSTATUS UsbCoreInitializeUsbDevice(PUSB_DEVICE_OBJECT DeviceObject);
 
 LOUSTATUS UsbCoreChangeEndpointPacketSize(PUSB_ENDPOINT_OBJECT Endpoint, SIZE PacketSize);
 
 LOUSTATUS UsbCoreChangeDevicesControlEndpointPacketSize(PUSB_DEVICE_OBJECT UsbDevice, SIZE PacketSize);
+
+LOUSTATUS UsbCoreDeInitializeUsbDevice(PUSB_DEVICE_OBJECT DeviceObject);
+
+PUSB_DEVICE_HOTPLUG_WORK UsbCoreAllocateDeviceHotplugWork();
+void UsbCoreFreeDeviceHotplugWork(PUSB_DEVICE_HOTPLUG_WORK Work);
+
+bool UsbCoreIsRuntimeEnabled();
+
+SIZE UsbCoreAllocatePower(PUSB_DEVICE_OBJECT Device, SIZE Power);
+void UsbCoreFreePower(PUSB_DEVICE_OBJECT Device, SIZE Power);
+
+LOUSTATUS UsbCoreMassStorageAddDevice(PUSB_INTERFACE_DEVICE_OBJECT DeviceObject);
 
 #endif

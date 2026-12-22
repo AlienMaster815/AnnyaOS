@@ -201,7 +201,9 @@ static inline void LouKeListMoveToTail(PListHeader Item, PListHeader Head){
     LouKeListAddTail(Item, Head);
 }
 
-
+static inline bool LouKeListItemInList(PListHeader Item){
+    return (Item->NextHeader || Item->LastHeader);
+}
 
 void  LouKeLinkObjectToListHead(PLIST_OBJECT ListObject, PLIST_LINK Link);
 void  LouKeLinkObjectToListTail(PLIST_OBJECT ListObject, PLIST_LINK Link);

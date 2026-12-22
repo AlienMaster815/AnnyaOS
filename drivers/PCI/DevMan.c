@@ -83,6 +83,7 @@ static HANDLE PciHalWalkPnpIds(
             ReturnKey = DownKey;
         }
     }
+    LouKeCloseRegistryHandle(ParrentKey);
     return ReturnKey;
 }
 

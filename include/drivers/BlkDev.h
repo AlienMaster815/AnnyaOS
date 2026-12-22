@@ -14,30 +14,14 @@ typedef struct _BLOCK_SEGMENT{
 struct _BLKDEV_OPENED_BLOCK_SEGMENT;
 struct _BLOCK_DEVICE_OBJECT;
 
-typedef struct _BLKDEV_OPENED_BLOCK{
-    ListHeader                                  Peers;
-    SIZE                                        BlockNumber;
-    SIZE                                        BlockSize;
-    BOOLEAN                                     BlockInSegment;
-    KERNEL_REFERENCE                            References;
-    mutex_t                                     Loto;
-    struct _BLOCK_DEVICE_OBJECT*                Device;
-    union{
-        PLOUSINE_DMA_TRANSFER                   DmaTransfer;
-        struct _BLKDEV_OPENED_BLOCK_SEGMENT*    OwnerSegment;
-    };
-}BLKDEV_OPENED_BLOCK, * PBLKDEV_OPENED_BLOCK;
-
 typedef struct _BLKDEV_OPENED_BLOCK_SEGMENT{
     ListHeader                      Peers;
     BLOCK_SEGMENT                   BlockSegment;
     SIZE                            BlockSize;
     SIZE                            TotalSize;
-    KERNEL_REFERENCE                References;
     mutex_t                         Loto;
     struct _BLOCK_DEVICE_OBJECT*    Device;
     PLOUSINE_DMA_TRANSFER           DmaTransfer;
-    BLKDEV_OPENED_BLOCK             Blocks[];
 }BLKDEV_OPENED_BLOCK_SEGMENT, * PBLKDEV_OPENED_BLOCK_SEGMENT;
 
 #define BLKDEV_FLAGS_READ_ONLY_DEVICE       (1 << 0)
@@ -56,8 +40,6 @@ typedef struct _BLOCK_DEVICE_OBJECT{
     struct _BLKDEV_OPERATIONS*  Operations;
     PVOID                       PrivateData;
     ListHeader                  OpenedSegments;
-    ListHeader                  OpenedBlocksList;
-    XARRAY                      OpenedBlocksXa;
     KERNEL_REFERENCE            DeviceReference;
 }BLOCK_DEVICE_OBJECT, * PBLOCK_DEVICE_OBJECT;
 
@@ -104,6 +86,9 @@ DRIVER_IMPORT SIZE BlkdevApiGetBlockCount(PBLOCK_DEVICE_OBJECT BlockDevice);
 DRIVER_IMPORT LOUSTATUS BlkDevApiAcquireDeviceReference(PBLOCK_DEVICE_OBJECT BlockDevice);
 DRIVER_IMPORT void BlkDevApiReleaseDeviceReference(PBLOCK_DEVICE_OBJECT BlockDevice);
 
+DRIVER_IMPORT LOUSTATUS BlkDevApiStrncmp(PBLKDEV_OPENED_BLOCK_SEGMENT Segment, SIZE SegmentOffset, LOUSTR String, SIZE Length, int* pResult);
+DRIVER_IMPORT LOUSTATUS BlkDevApiStrcmp(PBLKDEV_OPENED_BLOCK_SEGMENT Segment, SIZE SegmentOffset, LOUSTR String, int* pResult);
+DRIVER_IMPORT LOUSTATUS BlkDevApiMemcmp(PBLKDEV_OPENED_BLOCK_SEGMENT Segment, SIZE SegmentOffset, PUCHAR String, SIZE Length, int* pResult);
 
 #endif
 #endif

@@ -24,20 +24,27 @@ typedef struct _LOUSINE_KERNEL_MOUNTED_FILESYSTEM{
     struct _BLOCK_DEVICE_OBJECT*        BlockDevice;
     UINT64                              BlockOffset;
     SYSTEM_IDENTIFIER_TYPE              IdType;
+    mutex_t                             FileSystemLock;
     union{
         UINT64                          Vsi;
         LOUSTR                          Vid;
     };
 }LOUSINE_KERNEL_MOUNTED_FILESYSTEM, * PLOUSINE_KERNEL_MOUNTED_FILESYSTEM;
 
+typedef struct _LOUSINE_KERNEL_FILE_INFORMATION{
+    SIZE        BlockSize;
+    SIZE        BlockNumber;
+    SIZE        BlockCount;
+}LOUSINE_KERNEL_FILE_INFORMATION, * PLOUSINE_KERNEL_FILE_INFORMATION;
+
 typedef struct _LOUSINE_KERNEL_FILESYSTEM{
     LOUSTATUS   (*FileSystemScan)(struct _BLOCK_DEVICE_OBJECT* BlockDevice, PLOUSINE_KERNEL_MOUNTED_FILESYSTEM* OutFilesystem);
     LOUSTATUS   (*FileSystemFormatDisk)(struct _BLOCK_DEVICE_OBJECT* BlockDevice, PLOUSINE_KERNEL_MOUNTED_FILESYSTEM* LouKeFileSystem);
-    LOUSTATUS   (*FileSystemOpen)(string FilePath, PLOUSINE_KERNEL_MOUNTED_FILESYSTEM LouKeFileSystem, FILE** OutFile);
-    LOUSTATUS   (*FileSystemSeek)(string FilePath, PLOUSINE_KERNEL_MOUNTED_FILESYSTEM LouKeFileSystem);
-    void        (*FileSystemClose)(string FilePath, FILE* File, PLOUSINE_KERNEL_MOUNTED_FILESYSTEM LouKeFileSystem);
     LOUSTATUS   (*FileSystemGetVsi)(PLOUSINE_KERNEL_MOUNTED_FILESYSTEM LouKeFileSystem, UINT64* OutVsi);
     LOUSTATUS   (*FileSystemGetVid)(PLOUSINE_KERNEL_MOUNTED_FILESYSTEM LouKeFileSystem, LOUSTR* OutVsi);
+    LOUSTATUS   (*FileSystemGetFileInfo)(PLOUSINE_KERNEL_MOUNTED_FILESYSTEM LouKeFileSystem, LOUSTR PathAndFile, PLOUSINE_KERNEL_FILE_INFORMATION OutFile);
+    LOUSTATUS   (*FileSystemRead)(PLOUSINE_KERNEL_MOUNTED_FILESYSTEM LouKeFileSystem, LOUSTR PathAndFile, SIZE BlockOffset, SIZE BlockCount, PVOID BlockData);
+    LOUSTATUS   (*FileSystemWrite)(PLOUSINE_KERNEL_MOUNTED_FILESYSTEM LouKeFileSystem, LOUSTR PathAndFile, SIZE BlockOffset, SIZE BlockCount, PVOID BlockData);
 }LOUSINE_KERNEL_FILESYSTEM, * PLOUSINE_KERNEL_FILESYSTEM;
 
 #define ISO     0x01

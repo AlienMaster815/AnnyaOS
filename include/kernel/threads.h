@@ -246,6 +246,12 @@ typedef struct _mutex_t{
 #ifndef _USER_MODE_CODE_
 KERNEL_EXPORT void MutexBlock(PMUTEX Mutex);
 KERNEL_EXPORT void MutexUnblock(PMUTEX Mutex);
+#else 
+    #ifdef _LOUDLL_
+    ANNA_EXPORT void LouMutexUnblock(PMUTEX Mutex);
+    #else 
+    ANNA_IMPORT void LouMutexUnblock(PMUTEX Mutex);
+    #endif
 #endif
 
 typedef void* PTHREAD;
@@ -320,6 +326,8 @@ static inline bool MutexIsLocked(mutex_t* m){
 static inline void MutexUnlock(mutex_t* m){
     #ifndef _USER_MODE_CODE_
     MutexUnblock(m);
+    #else
+    LouMutexUnblock(m);
     #endif
     LouKeMemoryBarrier();
 }

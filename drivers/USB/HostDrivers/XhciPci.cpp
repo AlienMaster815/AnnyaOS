@@ -16,6 +16,7 @@ LOUSTATUS XhciStartRhPort(PUSB_HCD_OBJECT Hcd, UINT32 Port);
 LOUSTATUS XhciStopRhPort(PUSB_HCD_OBJECT Hcd, UINT32 Port);
 
 LOUSTATUS XhciDeviceAllocateAddress(PUSB_HCD_OBJECT Hcd, PUSB_DEVICE_OBJECT Device);
+LOUSTATUS XhciDeviceFreeAddress(PUSB_HCD_OBJECT Hcd, PUSB_DEVICE_OBJECT Device);
 
 LOUSTATUS XhciPrepTransfer(PUSB_TRANSFER_OBJECT Transfer);
 LOUSTATUS XhciCommitTransfer(PUSB_TRANSFER_OBJECT Transfer);
@@ -23,6 +24,18 @@ LOUSTATUS XhciGetTransferStatus(PUSB_TRANSFER_OBJECT Transfer);
 LOUSTATUS XhciCleanupTransfer(PUSB_TRANSFER_OBJECT Transfer);
 
 LOUSTATUS XhciInterruptHandler(UINT64 Data);
+
+static PLOUQ_WORK_QUEUE XhciWq = 0x00;
+
+LOUSTATUS
+XhciQueueWork(
+    PLOUQ_WORK  NewWork
+){
+    return LouKeWqQueueWork(
+        XhciWq,
+        NewWork
+    );
+}
 
 static USB_HCD_OPERATIONS XhciHcdOperations = {
     //Host Operations
@@ -40,6 +53,7 @@ static USB_HCD_OPERATIONS XhciHcdOperations = {
     .StopRhPort = XhciStopRhPort,
     //Device Operations
     .DeviceAllocateAddress = XhciDeviceAllocateAddress,
+    .DeviceFreeAddress = XhciDeviceFreeAddress,
     //Transfer Operations
     .PrepTransfer = XhciPrepTransfer,
     .CommitTransfer = XhciCommitTransfer,
@@ -85,7 +99,13 @@ LOUSTATUS AddDevice(
     NewXhciDevice->RuntimeRegisters = XHCI_GET_RUNTIME_REGISTERS(NewXhciDevice->CapRegisters);
 
     XhciGetCapabilities(NewXhciDevice);
-    
+
+    NewXhciDevice->PortLocks = LouKeMallocArray(ATOMIC_BOOLEAN, NewXhciDevice->Capabilities.MaxPorts, KERNEL_GENERIC_MEMORY);
+    if(!NewXhciDevice->PortLocks){
+        LouPrint("XHCI.SYS::AddDevice():Could Not Allocate Memory For Port Locks\n");
+        while(1);
+    }
+
     PLOUSINE_DMA_DEVICE DmaDevice;
     Status = XhciInitializeMemoryManagement(NewXhciDevice);
     if(Status != STATUS_SUCCESS){
@@ -187,10 +207,23 @@ LOUSTATUS DriverEntry(
     DriverObject->DriverExtension->AddDevice = AddDevice;
     DriverObject->DriverUnload = UnloadDriver;
 
-    LOUSTATUS Status = PciHalRegisterLousinePciDeviceTable(DriverObject, SupportedXhciPciDevices);
+    LOUSTATUS Status = LouKeCreateWorkQueue(
+        &XhciWq,
+        31,
+        "XhciWq"
+    );
+    if(Status != STATUS_SUCCESS){
+        LouPrint("XHCI.SYS::DriverEntry():ERROR:Unable To Create Workqueue\n");
+        return Status;
+    }
+
+    LouKeCreateFastObjectClass("XHCI_EVENT_WAITOR", 64, sizeof(XHCI_EVENT_WAITOR), GET_ALIGNMENT(XHCI_EVENT_WAITOR), 0, KERNEL_GENERIC_MEMORY);
+
+    Status = PciHalRegisterLousinePciDeviceTable(DriverObject, SupportedXhciPciDevices);
     if(Status != STATUS_SUCCESS){
         LouPrint("XHCI.SYS::DriverEntry():ERROR Unable To Register Pci Device Table\n");
     }    
+    LouKeWaitForWorkQueue(XhciWq);
 
     LouPrint("XHCI.SYS::DriverEntry() STATUS_SUCCESS\n");
     return STATUS_SUCCESS;

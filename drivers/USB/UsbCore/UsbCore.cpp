@@ -28,7 +28,7 @@ DRIVER_EXPORT LOUSTATUS UsbCoreInitializeUsbWorkQueue(){
 }
 
 DRIVER_EXPORT LOUSTATUS UsbCoreInitializeUsbEventObject(PLOUSINE_EVENT_OBJECT EventObject, SIZE Wait){
-    return LouKeInitializeEventObject(EventObject, Wait, UsbCoreWq);
+    return LouKeInitializeEventObject(EventObject, Wait, 0x00);
 }
 
 DRIVER_EXPORT LOUSTATUS UsbCoreFenceUsbEventObject(PLOUSINE_EVENT_OBJECT EventObject){
@@ -46,7 +46,7 @@ DRIVER_EXPORT LOUSTATUS UsbCoreDeInitializeUsbEventObject(PLOUSINE_EVENT_OBJECT 
 KERNEL_ENTRY LOUSTATUS UsbCoreSubsystemEntry(){
 
     LouKeCreateFastObjectClass("USB_TRANSFER_OBJECT", 64, sizeof(USB_TRANSFER_OBJECT), GET_ALIGNMENT(USB_TRANSFER_OBJECT), 0, KERNEL_GENERIC_MEMORY);
-
+    LouKeCreateFastObjectClass("USB_DEVICE_HOTPLUG_WORK", 64, sizeof(USB_DEVICE_HOTPLUG_WORK), GET_ALIGNMENT(USB_DEVICE_HOTPLUG_WORK), 0, KERNEL_GENERIC_MEMORY);
     
     //while(1);
     return STATUS_SUCCESS;

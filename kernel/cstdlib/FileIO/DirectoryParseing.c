@@ -48,7 +48,7 @@ LOUSTATUS LouKeLoadFileCall(uint64_t* Data, ACCESS_MASK RequestedAccess){
         return STATUS_SUCCESS;
     }
 
-    FILE* File = LouKeZwOpenFile(PathToFile, FOPEN_KERNEL_GENERIC_MEMORY);   
+    FILE* File = LouKeZwOpenFile(PathToFile, FOPEN_READ | FOPEN_WRITE);   
     
     if(!File){
         LouPrint("LouKeLoadFileCall() Unable To Open File\n");

@@ -3,9 +3,29 @@
 
 void KernelThreadStub(DWORD(*Work)(PVOID), PVOID Param, PGENERIC_THREAD_DATA Thread);
 
+void LouKeLockProcManager(LouKIRQL* Irql);
+void LouKeUnlockProcManager(LouKIRQL* Irql);
+
+void LouKeTsmDestroyThreadHandle(
+    PGENERIC_THREAD_DATA Thread
+);
+
+UNUSED static ListHeader WaitingForDeletion;
+UNUSED static PTHREAD ThreadManagerThread = 0x00;
+
+LOUAPI void LouKeUnblockThreadNs(PTHREAD Thread);
+
 LOUAPI VOID LouKeDestroyThreadSyscall(PVOID ThreadHandle){
+    LouKIRQL Irql;
     PGENERIC_THREAD_DATA ThreadData = (PGENERIC_THREAD_DATA)ThreadHandle;
+    
+    LouKeLockProcManager(&Irql);
     ThreadData->State = THREAD_TERMINATED;
+    LouKeListAddTail(&ThreadData->WaitingForDeletion, &WaitingForDeletion);
+    if(ThreadManagerThread){
+        LouKeUnblockThreadNs(ThreadManagerThread);
+    }
+    LouKeUnlockProcManager(&Irql);
 }
 
 LOUAPI VOID LouKeDestroyThread(PVOID ThreadHandle){
@@ -19,6 +39,39 @@ LOUAPI VOID LouKeDestroyThread(PVOID ThreadHandle){
         }
     }
 
+}
+
+LOUAPI void LouKeBlockThreadNoYieldNs(PTHREAD Thread);
+
+LOUAPI DWORD LouKeThreadManagerDemon(PVOID Params){
+    UNUSED INTEGER Processors = GetNPROC();
+    ThreadManagerThread = LouKeGetCurrentThreadHandle();
+    UNUSED LouKIRQL Irql;
+    while(1){
+        PGENERIC_THREAD_DATA TmpThreadHandle = 0;
+        LouKeLockProcManager(&Irql);
+        ForEachListEntry(TmpThreadHandle, &WaitingForDeletion, WaitingForDeletion){
+            LouKeListDeleteItem(&TmpThreadHandle->WaitingForDeletion);
+            break;
+        }
+        LouKeUnlockProcManager(&Irql);
+        if(!TmpThreadHandle){
+            LouKeBlockThread(ThreadManagerThread);
+            continue;
+        }
+
+        PGENERIC_PROCESS_DATA ProcessData = TmpThreadHandle->Process;
+        while(LouKeGetReferenceCount(&TmpThreadHandle->Reference)){
+            for(INTEGER i = 0 ; i < Processors; i++){
+                if(IS_PROCESSOR_AFFILIATED(TmpThreadHandle->AfinityBitmap, i)){
+                    ProcessData->ThreadObjects[i].TsmHandleDeasignmentQueue();
+                }
+            }
+        }
+        LouKeSchedDbgPrint("Thread:%d Has Retired\n", TmpThreadHandle->ThreadID);
+        LouKeTsmDestroyThreadHandle(TmpThreadHandle);
+    }
+    return -1;
 }
 
 LOUSTATUS CreateDemonThreadHandle(

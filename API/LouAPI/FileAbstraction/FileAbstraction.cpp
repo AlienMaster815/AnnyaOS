@@ -27,32 +27,27 @@ LouKeZwReadFileBuffer(
     SIZE    Length,
     PVOID   Out
 ){
-    if(!File){
+    if((!File) || (!Length) || (!Out)){
         return STATUS_INVALID_PARAMETER;
     }
     PLOU_FILE_OBJECT FileObject = (PLOU_FILE_OBJECT)File;
-    if(((Index + Length) > FileObject->FileSize) || (!Out)){
-        return STATUS_INVALID_PARAMETER;
-    }
-    PLOU_FILE_SEGMENT Segment;
-    SIZE OutContextIndex = 0;
+    UNUSED LOUSTATUS Status;
+
     MutexLock(&FileObject->FileLock);
-    ForEachListEntry(Segment, &FileObject->Segments, Peers){
-        ForEachIf(RangeInterferes(Index, 1, Segment->SegmentBase, Segment->SegmentSize)){
-            SIZE BufferByteInSegment = MIN(Length, (Segment->SegmentBase + Segment->SegmentSize) - Index);
-            SIZE OffsetInSegment = Index - Segment->SegmentBase;
-            for(SIZE i = 0 ; i < BufferByteInSegment; i++){
-                ((UINT8*)Out)[OutContextIndex + i] = ((UINT8*)Segment->Segment)[OffsetInSegment + i]; 
-            }
-            OutContextIndex += BufferByteInSegment;
-            Length -= BufferByteInSegment;
-            Index += BufferByteInSegment;
-            if(!Length){
-                goto _DONE_READING_FILE;
-            }
-        }
+
+    Status = LouKeSwbSetStreamIndexor(FileObject->FileSwb, Index);
+    if(Status != STATUS_SUCCESS){
+        MutexUnlock(&FileObject->FileLock);
+        return Status;
     }
-_DONE_READING_FILE:
+        
+    Status = LouKeSwbReadStream(FileObject->FileSwb, Length, Out);
+    if(Status != STATUS_SUCCESS){
+        MutexUnlock(&FileObject->FileLock);
+        return Status;
+    }
+
     MutexUnlock(&FileObject->FileLock);
-    return Length ? STATUS_UNSUCCESSFUL : STATUS_SUCCESS;
+
+    return STATUS_SUCCESS;
 }

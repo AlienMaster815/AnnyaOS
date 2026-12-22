@@ -9,10 +9,7 @@ static LOUSTATUS UsbCoreDeviceRequestEndFenceTransfer(
         UsbCoreFreeUsbControlTransfer(TransferObject);
         return Status;
     }
-    Status = HcdObject->Operations->GetTransferStatus(TransferObject);
-    if(HcdObject->Operations->CleanupTransfer){
-        HcdObject->Operations->CleanupTransfer(TransferObject);
-    }
+    Status = TransferObject->CompletionStatus;
     return Status;
 }
 

@@ -30,38 +30,41 @@ XhciEnableSlot(
         RingHandle.TrbCycleBit
     );
 
-    XHCI_EVENT_WAITOR Waitor = {0};
+    PXHCI_EVENT_WAITOR Waitor = XhciAllocateEventWaitor();
+    if(!Waitor){
+        LouPrint("XhciEnableSlot:XhciAllocateEventWaitor()\n");
+        while(1);
+    }
     Status =  XhciQueueEventWaitor(
         XhciDevice,
-        &Waitor,
+        Waitor,
         33,
         XhciGetDmaAddress(RingHandle.Trb),
         5000
     );
     if(Status != STATUS_SUCCESS){
+        XhciFreeEventWaitor(Waitor);
         MutexUnlock(&XhciDevice->CommandRingManager.RingLock);
         LouPrint("XhciHcdCreateEndpoint():Failed To Queue Event Waitor\n");
         return Status;
     }
-
     
     XhciDevice->DoorbellRegisters->Doorbell[0] = 0;
     MutexUnlock(&XhciDevice->CommandRingManager.RingLock);
 
-    Status = XhciWaitForEvent(&Waitor);
+    Status = XhciWaitForEvent(Waitor);
     if(Status != STATUS_SUCCESS){
         goto _ERROR_OUT;
     }
 
-    CompletionCode = (Waitor.EventOut.DWord[2] >> 24) & 0xFF;
+    CompletionCode = (Waitor->EventOut.DWord[2] >> 24) & 0xFF;
     if(CompletionCode != 1){
         Status = STATUS_UNSUCCESSFUL;
         goto _ERROR_OUT;
     }
-    *SlotOut = (Waitor.EventOut.DWord[3] >> 24) & 0xFF;
-    XhciDeQueueEventWaitor(XhciDevice, &Waitor);
-    return STATUS_SUCCESS;
+    *SlotOut = (Waitor->EventOut.DWord[3] >> 24) & 0xFF;
 _ERROR_OUT:
-    XhciDeQueueEventWaitor(XhciDevice, &Waitor);
+    XhciDeQueueEventWaitor(XhciDevice, Waitor);
+    XhciFreeEventWaitor(Waitor);
     return Status;
 }

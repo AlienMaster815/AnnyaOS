@@ -135,20 +135,30 @@ UINT64 PsmProcessScedualManagerObject::PsmSchedual(UINT64 IrqState){
     while(AtomicLockLocked(&ProcLock.Lock));
     LouKeAtomicIncrement(&ProcRef);
 
+    this->PsmHandleProcessWorkQueueData();
+
     ULONG                   ProcessorNumber = LouKeGetCurrentProcessorNumber();    
     PGENERIC_THREAD_DATA    CurrentThread = this->CurrentThread;
     PGENERIC_PROCESS_DATA   CurrentProcess = this->CurrentProcess;
     PGENERIC_PROCESS_DATA   NextProcess = PsmGetNextFreeProcess(); 
-    BOOL                    ProcessSwitch = (CurrentProcess != NextProcess);
     PGENERIC_THREAD_DATA    NextThread = NextProcess->ThreadObjects[ProcessorNumber].TsmSchedual();
+    while(
+        (NextProcess->ThreadObjects[ProcessorNumber].IdleTask == NextThread) &&
+        (NextProcess != this->SystemProcess)
+    ){
+        NextProcess = PsmGetNextFreeProcess(); 
+        NextThread = NextProcess->ThreadObjects[ProcessorNumber].TsmSchedual();
+    }
+    BOOL                    ProcessSwitch = (CurrentProcess != NextProcess);
     BOOL                    ThreadSwitch = (CurrentThread != NextThread);
 
     CurrentThread->ThreadIrql = GetWinIRQL();
+
+    if(ProcessSwitch){
+        this->CurrentProcess = NextProcess;
+        PsmSetProcessTransitionState();
+    }
     if(ThreadSwitch){
-        if(ProcessSwitch){
-            this->CurrentProcess = NextProcess;
-            PsmSetProcessTransitionState();
-        }
 
         PsmSetThreadSystemState(this->ProcessorGdtData, NextThread);
         IrqState = LouKeSwitchToTask(
@@ -435,6 +445,8 @@ LOUAPI void InitializeProcessManager(){
     BYTE DbgValue = 0;
     LouKeReadRegistryByteValue(SchedDebugKey, &DbgValue);
     SchedDebugOn = DbgValue ? true : false;
+
+    LouKeCloseRegistryHandle(SchedDebugKey);
 
     LouKeSchedDbgPrint("Initializing Process Manager\n");
     

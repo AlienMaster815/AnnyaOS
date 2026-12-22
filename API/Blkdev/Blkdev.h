@@ -20,6 +20,10 @@ DRIVER_EXPORT void BlkDevApiReleaseDeviceReference(PBLOCK_DEVICE_OBJECT BlockDev
 DRIVER_EXPORT LOUSTATUS BlkDevApiAcquireDeviceReference(PBLOCK_DEVICE_OBJECT BlockDevice);
 DRIVER_EXPORT SIZE BlkdevApiGetBlockSize(PBLOCK_DEVICE_OBJECT BlockDevice);
 
+DRIVER_EXPORT LOUSTATUS BlkDevApiReadBlockSegment(PBLKDEV_OPENED_BLOCK_SEGMENT Segment, PVOID Buffer, SIZE ByteOffset, SIZE ByteCount);
+DRIVER_EXPORT LOUSTATUS BlkDevApiWriteBlockSegment(PBLKDEV_OPENED_BLOCK_SEGMENT Segment, PVOID Buffer, SIZE ByteOffset, SIZE ByteCount);
+
+
 LOUSTATUS BlkDevReadDeviceSegment(PBLOCK_DEVICE_OBJECT BlockDevice, PBLKDEV_OPENED_BLOCK_SEGMENT Segment);
 void BlkDevDbgPrint(char* format, ...);
 

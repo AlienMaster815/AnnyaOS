@@ -3,14 +3,7 @@
 
 LOUAPI void LouKeCloseFile(FILE* KFileHandle){
     PLOU_FILE_OBJECT FileObject = (PLOU_FILE_OBJECT)KFileHandle;
-    PLOU_FILE_SEGMENT TmpSegment;
-    PLOU_FILE_SEGMENT ForwardSegment;
-    //TODO: Write FileData To Disk
-
-    
-    ForEachListEntrySafe(TmpSegment, ForwardSegment, &FileObject->Segments, Peers){
-        LouKeFree(TmpSegment->Segment);
-        LouKeFree(TmpSegment);
-    }
+    LouKeSwbDeInitializeStreamWindowBuffer(FileObject->FileSwb);
+    LouKeFree(FileObject->PathAndFile);
     LouKeFree(FileObject);
 }

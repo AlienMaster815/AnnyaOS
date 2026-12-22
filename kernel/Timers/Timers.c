@@ -26,34 +26,23 @@ int is_leap_year(int year) {
     return ((year % 4 == 0 && year % 100 != 0) || (year % 400 == 0));
 }
 
-
-void LouKeGetTime(
-    PTIME_T TimeStruct
+static void LouKeTimeFromMilliseconds(
+    PTIME_T TimeStruct,
+    uint64_t TimeMS
 ){
-    if (TimeStruct == NULL) {
-        return; // Handle null pointer case
-    }
-
-    uint64_t TimeMS = GetCurrentTimeInMilliseconds();
-
-    // Extract milliseconds
     TimeStruct->MilliSeconds = TimeMS % 1000;
-    TimeMS /= 1000; // Convert to seconds
+    TimeMS /= 1000;
 
-    // Calculate seconds, minutes, and hours
     TimeStruct->Second = TimeMS % 60;
-    TimeMS /= 60; // Convert to minutes
+    TimeMS /= 60;
     TimeStruct->Minute = TimeMS % 60;
-    TimeMS /= 60; // Convert to hours
+    TimeMS /= 60;
     TimeStruct->Hour = TimeMS % 24;
-    TimeMS /= 24; // Convert to days
+    TimeMS /= 24;
 
-    // Calculate year, month, and day
-    // Unix epoch time starts on January 1, 1970
     int days_since_epoch = (int)TimeMS;
     int year = 1970;
 
-    // Calculate the year
     while (1) {
         int daysyear = is_leap_year(year) ? 366 : 365;
         if (days_since_epoch >= daysyear) {
@@ -64,7 +53,6 @@ void LouKeGetTime(
         }
     }
 
-    // Calculate the month and day
     int month = 0;
     int daysmonth[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
     int daysmonth_leap[] = {31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
@@ -79,8 +67,19 @@ void LouKeGetTime(
         }
     }
 
-    TimeStruct->Month = month;
-    TimeStruct->Day = dayscurrent_month;
+    TimeStruct->Year = year;
+    TimeStruct->Month = month + 1;
+    TimeStruct->Day = days_since_epoch + 1;
+}
+
+void LouKeGetTime(
+    PTIME_T TimeStruct
+){
+    if (TimeStruct == NULL) {
+        return;
+    }
+
+    LouKeTimeFromMilliseconds(TimeStruct, GetCurrentTimeInMilliseconds());
 }
 
 void LouKeGetFutureTime(
@@ -88,56 +87,10 @@ void LouKeGetFutureTime(
     size_t Ms
 ){
     if (TimeStruct == NULL) {
-        return; // Handle null pointer case
+        return;
     }
 
-    uint64_t TimeMS = GetCurrentTimeInMilliseconds() + Ms;
-
-    // Extract milliseconds
-    TimeStruct->MilliSeconds = TimeMS % 1000;
-    TimeMS /= 1000; // Convert to seconds
-
-    // Calculate seconds, minutes, and hours
-    TimeStruct->Second = TimeMS % 60;
-    TimeMS /= 60; // Convert to minutes
-    TimeStruct->Minute = TimeMS % 60;
-    TimeMS /= 60; // Convert to hours
-    TimeStruct->Hour = TimeMS % 24;
-    TimeMS /= 24; // Convert to days
-
-    // Calculate year, month, and day
-    // Unix epoch time starts on January 1, 1970
-    int days_since_epoch = (int)TimeMS;
-    int year = 1970;
-
-    // Calculate the year
-    while (1) {
-        int daysyear = is_leap_year(year) ? 366 : 365;
-        if (days_since_epoch >= daysyear) {
-            days_since_epoch -= daysyear;
-            year++;
-        } else {
-            break;
-        }
-    }
-
-    // Calculate the month and day
-    int month = 0;
-    int daysmonth[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-    int daysmonth_leap[] = {31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-    int dayscurrent_month = 0;
-    while (1) {
-        dayscurrent_month = is_leap_year(year) ? daysmonth_leap[month] : daysmonth[month];
-        if (days_since_epoch >= dayscurrent_month) {
-            days_since_epoch -= dayscurrent_month;
-            month++;
-        } else {
-            break;
-        }
-    }
-
-    TimeStruct->Month = month;
-    TimeStruct->Day = dayscurrent_month;
+    LouKeTimeFromMilliseconds(TimeStruct, GetCurrentTimeInMilliseconds() + Ms);
 }
 
 
@@ -145,18 +98,18 @@ bool LouKeDidTimeoutExpire(PTIME_T Timeout){
     TIME_T CurrentTime = {0}; 
     LouKeGetTime(&CurrentTime);
 
-    return(
-        (CurrentTime.Month >= Timeout->Month) && 
-        (CurrentTime.Day >= Timeout->Day) && 
-        (CurrentTime.Hour >= Timeout->Hour) && 
-        (CurrentTime.Minute >= Timeout->Minute) && 
-        (CurrentTime.Second >= Timeout->Second) &&
-        (CurrentTime.MilliSeconds >= Timeout->MilliSeconds)
-    );
+    if (CurrentTime.Year != Timeout->Year) return CurrentTime.Year > Timeout->Year;
+    if (CurrentTime.Month != Timeout->Month) return CurrentTime.Month > Timeout->Month;
+    if (CurrentTime.Day != Timeout->Day) return CurrentTime.Day > Timeout->Day;
+    if (CurrentTime.Hour != Timeout->Hour) return CurrentTime.Hour > Timeout->Hour;
+    if (CurrentTime.Minute != Timeout->Minute) return CurrentTime.Minute > Timeout->Minute;
+    if (CurrentTime.Second != Timeout->Second) return CurrentTime.Second > Timeout->Second;
+    return CurrentTime.MilliSeconds >= Timeout->MilliSeconds;
 }
 
 bool LouKeIsTimeoutNull(PTIME_T Timeout){
-    return(
+    return (
+        (0 == Timeout->Year) &&
         (0 == Timeout->Month) && 
         (0 == Timeout->Day) && 
         (0 == Timeout->Hour) && 

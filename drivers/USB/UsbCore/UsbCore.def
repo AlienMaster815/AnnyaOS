@@ -22,3 +22,7 @@ EXPORTS
     UsbCoreSignalUsbEventObject
     UsbCoreRootHubPortDisconnectHotplugEvent
     UsbCoreRootHubPortConnectHotplugEvent
+    UsbCoreEndpointDeviceHandlingDisconnect
+    UsbCoreGetDeviceConfigurationDescriptor
+    UsbCorePutDeviceConfigurationDescriptor
+    UsbCoreDeviceRequestSetConfiguration

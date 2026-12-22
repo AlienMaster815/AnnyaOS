@@ -477,6 +477,11 @@ void CheckLouCallTables(uint64_t Call, uint64_t DataTmp){
             );
             return;
         }
+        case LOUUNBLOCKMUTEX:{
+            uint64_t* Tmp = (uint64_t*)Data;
+            MutexUnblock((PMUTEX)Tmp[0]);
+            return;
+        }
         default:
         LouPrint("Unkown Call:%d\n", Call);
     }

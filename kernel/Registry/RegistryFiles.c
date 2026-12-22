@@ -55,6 +55,14 @@ LouKeReadRegistryValue(
 }
 
 KERNEL_EXPORT
+void 
+LouKeCloseRegistryHandle(
+    PVOID   Handle
+){
+    
+}
+
+KERNEL_EXPORT
 PVOID 
 LouKeOpenRegistryHandle(
     LPWSTR  Key,

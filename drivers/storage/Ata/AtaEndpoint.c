@@ -96,7 +96,6 @@ LOUSTATUS AtaCoreBlkdevReadDeviceSegment(PBLOCK_DEVICE_OBJECT BlockDevice, PBLKD
         while(1);
     }
 
-
     if(EndpointDevice->DeviceCap & ATA_ENDPOINT_DEVCAP_ATAPI){
         return AtaCoreReadSectorsFromEndpointAtapiDevicePolled(
             EndpointDevice, 

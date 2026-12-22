@@ -8,6 +8,14 @@ void UsbCoreFreeUsbTransferObject(PUSB_TRANSFER_OBJECT Transfer){
     LouKeFreeFastObject("USB_TRANSFER_OBJECT", Transfer);
 }
 
+PUSB_DEVICE_HOTPLUG_WORK UsbCoreAllocateDeviceHotplugWork(){
+    return (PUSB_DEVICE_HOTPLUG_WORK)LouKeAllocateFastObject("USB_DEVICE_HOTPLUG_WORK");
+}
+
+void UsbCoreFreeDeviceHotplugWork(PUSB_DEVICE_HOTPLUG_WORK Work){
+    LouKeFreeFastObject("USB_DEVICE_HOTPLUG_WORK", Work);
+}
+
 LOUSTATUS
 UsbCoreAllocateUsbControlTransfer(
     PUSB_TRANSFER_OBJECT*   OutTransfer,

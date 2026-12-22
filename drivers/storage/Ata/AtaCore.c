@@ -34,7 +34,8 @@ LOUSTATUS AtaCoreEntry(){
     BYTE DbgValue = 0;
     LouKeReadRegistryByteValue(AtaDebugKey, &DbgValue);
     DbgPrintEn = DbgValue ? true : false;
-
+    LouKeCloseRegistryHandle(AtaDebugKey);
+    
     AtaCoreDbgPrint("ATACORE.SYS:AtaCoreEntry()\n");
 
     LouKeCreateFastObjectClass("ATA_COMMAND_PACKET", 64, sizeof(ATA_COMMAND_PACKET), GET_ALIGNMENT(ATA_COMMAND_PACKET), 0, KERNEL_GENERIC_MEMORY);

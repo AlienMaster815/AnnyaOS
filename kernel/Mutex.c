@@ -24,6 +24,9 @@ void
 MutexBlock(
     PMUTEX Mutex
 ){
+
+
+
     BOOLEAN LockAcquired;
     //enter an atomic lock at current irql but force
     //the lock to yeild the current thread if the lock
@@ -51,10 +54,14 @@ MutexBlock(
     //queue and yield 
 _ADD_THREAD_AND_YIELD:
     PTHREAD ThreadData = LouKeGetCurrentThreadHandle();
+    LouKIRQL Irql;
+    LouKeRaiseIrql(HIGH_LEVEL, &Irql);
     LouKeAtomicIncrement(&Mutex->Waitors);
     LouKeTsmAddThreadToMutexWaitList(ThreadData, &Mutex->WaitorList);
+    LouKeBlockThreadNoYield((PTHREAD)ThreadData);
     AtomicUnlock(&Mutex->LockOutTagOut);
-    LouKeBlockThread((PTHREAD)ThreadData);
+    LouKeYieldExecution();
+    LouKeLowerIrql(Irql);
 }
 
 KERNEL_EXPORT

@@ -247,6 +247,7 @@ LOUSTATUS LouKeSectionInitNewProcess(
         return STATUS_INVALID_PARAMETER;
     }
     UNUSED PSECTION_OBJECT SectionData = (PSECTION_OBJECT)Section;
+
     if(SectionData->Coff){
         PCOFF_PRIVATE_DATA CfiData = (PCOFF_PRIVATE_DATA)SectionData->SectionPrivateData; 
 

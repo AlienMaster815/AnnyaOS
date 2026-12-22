@@ -127,6 +127,12 @@ LouKeOpenRegistryHandle(
     PVOID   RootHandle
 );
 
+KERNEL_EXPORT
+void 
+LouKeCloseRegistryHandle(
+    PVOID   Handle
+);
+
 LOUSTATUS LouKeRegGetAndCombineStringPath(  
     PVOID   RootKey,
     LPWSTR  PathKey,

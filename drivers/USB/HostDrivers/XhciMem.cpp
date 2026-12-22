@@ -192,6 +192,14 @@ UINT64 XhciGetDmaAddress(
     return Result;
 }
 
+PXHCI_EVENT_WAITOR XhciAllocateEventWaitor(){
+    return (PXHCI_EVENT_WAITOR)LouKeAllocateFastObject("XHCI_EVENT_WAITOR");
+}
+
+void XhciFreeEventWaitor(PXHCI_EVENT_WAITOR Waitor){
+    LouKeFreeFastObject("XHCI_EVENT_WAITOR", Waitor);
+}
+
 LOUSTATUS 
 XhciAllocateScratchpadMemory(
     PXHCI_DEVICE XhciDevice

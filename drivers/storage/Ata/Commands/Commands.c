@@ -15,6 +15,6 @@ AtaCoreCommitCommandPacketToPort(
 ){
     MutexLock(AtaPort->ChannelLock);
     LouKeListAddTail(&CommandPacket->QueuedCommands, &AtaPort->QueuedCommands);
-    LouKeUnblockThread(AtaPort->CommandWorkerThread);
     MutexUnlock(AtaPort->ChannelLock);
+    LouKeUnblockThread(AtaPort->CommandWorkerThread);
 }
